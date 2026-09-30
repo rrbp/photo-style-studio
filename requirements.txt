@@ -1,0 +1,5 @@
+rembg==2.0.84
+numpy==2.5.3
+Pillow==12.3.0
+scipy==1.18.1
+onnxruntime==1.30.0

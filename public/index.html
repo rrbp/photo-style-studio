@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="本地运行的照片风格化工作台" />
+  <title>纸间 · 本地影像实验室</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="纸间首页">
+      <span class="brand-mark" aria-hidden="true">纸</span>
+      <span><strong>纸间</strong><small>PHOTO STYLE STUDIO</small></span>
+    </a>
+    <div class="top-status"><span class="pulse"></span><span>本地处理</span><span class="divider"></span><button class="api-status" id="apiStatusButton" type="button" title="前往页面底部配置 API"><i id="apiStatusDot"></i><span id="apiStatusText">正在检查 AI…</span></button><span class="divider"></span><span id="dataDirectoryLabel">本机数据目录</span></div>
+    <button class="ghost-button" id="historyToggle" type="button" aria-expanded="false">作品记录 <span id="historyCount">0</span></button>
+  </header>
+
+  <main class="studio-shell">
+    <aside class="control-panel" aria-label="照片设置">
+      <section class="panel-section source-section">
+        <div class="section-heading"><span>01</span><h2>导入照片</h2></div>
+        <label class="drop-zone" id="dropZone">
+          <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp" />
+          <span class="drop-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 16.5V19a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2.5M8 9l4-4 4 4m-4-4v11"/></svg>
+          </span>
+          <strong>拖入一张照片</strong>
+          <small>或点击选择 · 支持高像素 JPG / PNG / WEBP 原片</small>
+        </label>
+        <div class="source-chip" id="sourceChip" hidden>
+          <img id="sourceThumb" alt="已导入照片缩略图" />
+          <span><strong id="sourceName"></strong><small id="sourceMeta"></small></span>
+          <button id="replaceButton" type="button">更换</button>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-heading"><span>02</span><h2>创作 Skill</h2></div>
+        <div class="skill-grid" id="skillGrid" role="radiogroup" aria-label="创作 Skill">
+          <button class="skill-card" type="button" role="radio" aria-checked="false" data-skill="photo-abstract-editorial">
+            <span class="skill-mark coral">忆</span><span><strong>纸间记忆</strong><small>photo-abstract-editorial</small></span><b>AI 创作</b>
+          </button>
+          <button class="skill-card" type="button" role="radio" aria-checked="false" data-skill="gc-minimal-zine-poster-v0-3">
+            <span class="skill-mark gold">刊</span><span><strong>极简纸刊</strong><small>gc-minimal-zine-poster-v0-3</small></span><b>AI 创作</b>
+          </button>
+          <button class="skill-card" type="button" role="radio" aria-checked="false" data-skill="photo-to-monthly-zine-postcard">
+            <span class="skill-mark peach">月</span><span><strong>月刊明信片</strong><small>photo-to-monthly-zine-postcard</small></span><b>AI 创作</b>
+          </button>
+          <button class="skill-card" type="button" role="radio" aria-checked="false" data-skill="scenes-gathered-zine-v1-3">
+            <span class="skill-mark blue">景</span><span><strong>实景拼贴</strong><small>scenes-gathered-zine-v1-3</small></span><b class="license">个人非商用</b>
+          </button>
+          <button class="skill-card" type="button" role="radio" aria-checked="false" data-skill="scene-distillation-zine-v1-3">
+            <span class="skill-mark violet">绘</span><span><strong>影像蒸馏</strong><small>scene-distillation-zine-v1-3</small></span><b class="license">个人非商用</b>
+          </button>
+          <button class="skill-card" type="button" role="radio" aria-checked="false" data-skill="make-tape-collage">
+            <span class="skill-mark mint">胶</span><span><strong>胶带拼贴</strong><small>make-tape-collage</small></span><b>AI 创作</b>
+          </button>
+          <button class="skill-card" type="button" role="radio" aria-checked="false" data-skill="make-photo-stamp-archive">
+            <span class="skill-mark red">章</span><span><strong>图章档案</strong><small>make-photo-stamp-archive</small></span><b>AI 创作</b>
+          </button>
+          <button class="skill-card" type="button" role="radio" aria-checked="false" data-skill="mono-color">
+            <span class="skill-mark ink">单</span><span><strong>单色印刷</strong><small>mono-color</small></span><b>AI 创作</b>
+          </button>
+          <button class="skill-card" type="button" role="radio" aria-checked="false" data-skill="postcard-prompt">
+            <span class="skill-mark peach">信</span><span><strong>旅行明信片</strong><small>截图提示词模板</small></span><b class="prompt">提示词</b>
+          </button>
+          <button class="skill-card" type="button" role="radio" aria-checked="false" data-skill="metal-badge-prompt">
+            <span class="skill-mark steel">徽</span><span><strong>金属徽章</strong><small>截图提示词模板</small></span><b class="prompt">提示词</b>
+          </button>
+        </div>
+        <div class="skill-note" id="skillNote"><span class="status-dot ready"></span><p><strong>AI 创作区</strong><small>点击任一 Skill 后，生成按钮会调用图片模型。</small></p></div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-heading"><span>03</span><h2>基础质感</h2></div>
+        <div class="style-grid" id="styleGrid" role="radiogroup" aria-label="照片风格">
+          <button class="style-card" type="button" role="radio" aria-checked="false" data-style="ccd">
+            <span class="style-swatch ccd-swatch"><i></i></span>
+            <span><strong>CCD 2003</strong><small>冷调 · 颗粒 · 直闪</small></span>
+          </button>
+          <button class="style-card" type="button" role="radio" aria-checked="false" data-style="dusk">
+            <span class="style-swatch dusk-swatch"><i></i></span>
+            <span><strong>暮色胶片</strong><small>暖光 · 青影 · 柔焦</small></span>
+          </button>
+          <button class="style-card" type="button" role="radio" aria-checked="false" data-style="anime-warm">
+            <span class="style-swatch anime-warm-swatch"><i></i></span>
+            <span><strong>二次元暖阳</strong><small>金色高光 · 清透蓝影 · 动画电影感</small></span>
+            <b>新</b>
+          </button>
+          <button class="style-card" type="button" role="radio" aria-checked="false" data-style="pencil">
+            <span class="style-swatch pencil-swatch"><i></i></span>
+            <span><strong>铅笔记忆</strong><small>线稿 · 灰阶 · 纸感</small></span>
+          </button>
+          <button class="style-card active" type="button" role="radio" aria-checked="true" data-style="fuji-classic-negative">
+            <span class="style-swatch fuji-classic-swatch"><i></i></span>
+            <span><strong>富士风格·经典负片</strong><small>街拍 · 暖光 · 青绿阴影</small></span>
+            <b>推荐</b>
+          </button>
+          <button class="style-card" type="button" role="radio" aria-checked="false" data-style="fuji-velvia">
+            <span class="style-swatch fuji-velvia-swatch"><i></i></span>
+            <span><strong>富士风格·鲜艳风景</strong><small>高饱和 · 蓝天 · 浓郁绿意</small></span>
+          </button>
+          <button class="style-card" type="button" role="radio" aria-checked="false" data-style="fuji-pro-neg">
+            <span class="style-swatch fuji-pro-swatch"><i></i></span>
+            <span><strong>富士风格·柔和人像</strong><small>低反差 · 柔肤色 · 奶油高光</small></span>
+          </button>
+          <button class="style-card" type="button" role="radio" aria-checked="false" data-style="fuji-eterna">
+            <span class="style-swatch fuji-eterna-swatch"><i></i></span>
+            <span><strong>富士风格·电影低饱和</strong><small>青灰暗部 · 暖色高光 · 克制</small></span>
+          </button>
+        </div>
+        <label class="range-row texture-strength"><span>风格强度 <output id="intensityValue">72</output></span><input id="intensity" type="range" min="0" max="100" value="72" /></label>
+        <div class="camera-frame-panel" id="cameraFramePanel">
+          <div class="camera-frame-heading"><span>相机信息相框</span><small id="exifStatus">导入照片后自动读取 EXIF</small></div>
+          <div class="frame-style-group" id="frameStyleGroup" role="radiogroup" aria-label="相框样式">
+            <button class="active" type="button" role="radio" aria-checked="true" data-frame-style="none">关闭</button>
+            <button type="button" role="radio" aria-checked="false" data-frame-style="blur">虚化沉浸</button>
+            <button type="button" role="radio" aria-checked="false" data-frame-style="white">白色底栏</button>
+            <button type="button" role="radio" aria-checked="false" data-frame-style="dark">深色底栏</button>
+          </div>
+          <div class="frame-metadata" id="frameMetadata">
+            <label class="frame-field"><span>品牌字标</span><select id="cameraBrand">
+              <option value="auto">自动识别（EXIF）</option>
+              <optgroup label="相机品牌">
+                <option value="sony">SONY</option><option value="canon">Canon</option><option value="nikon">Nikon</option>
+                <option value="fujifilm">FUJIFILM</option><option value="leica">LEICA</option><option value="lumix">LUMIX</option>
+                <option value="hasselblad">HASSELBLAD</option><option value="mamiya">Mamiya</option><option value="ricoh">RICOH</option>
+                <option value="pentax">PENTAX</option><option value="olympus">OLYMPUS</option><option value="dji">DJI</option>
+              </optgroup>
+              <optgroup label="手机品牌">
+                <option value="apple">Apple</option><option value="samsung">SAMSUNG</option><option value="huawei">HUAWEI</option>
+                <option value="xiaomi">XIAOMI</option><option value="oppo">OPPO</option><option value="vivo">vivo</option>
+                <option value="google">Google</option><option value="oneplus">ONEPLUS</option><option value="honor">HONOR</option>
+              </optgroup>
+              <option value="generic">CAMERA</option>
+            </select></label>
+            <label class="frame-field"><span>设备型号</span><input id="cameraModel" type="text" maxlength="48" placeholder="例如：ILCE-7M4 / iPhone 17 Pro" /></label>
+            <label class="frame-field"><span>拍摄时间</span><input id="captureTime" type="text" maxlength="32" placeholder="例如：2026-09-30 15:28:06" /></label>
+            <label class="frame-field"><span>拍摄参数</span><input id="captureParams" type="text" maxlength="80" placeholder="例如：ISO100 · 1/125s · f/4 · 35mm" /></label>
+          </div>
+          <div class="frame-adjustments" id="frameAdjustments">
+            <label><span>品牌字标大小 <output id="frameBrandScaleValue">100%</output></span><input id="frameBrandScale" data-frame-control type="range" min="60" max="160" value="100" /></label>
+            <label><span>型号与参数大小 <output id="frameDetailScaleValue">100%</output></span><input id="frameDetailScale" data-frame-control type="range" min="60" max="160" value="100" /></label>
+            <label><span>整组文字水平位置 <output id="frameTextXValue">0%</output></span><input id="frameTextX" data-frame-control type="range" min="-20" max="20" value="0" /></label>
+            <label><span>整组文字垂直位置 <output id="frameTextYValue">0%</output></span><input id="frameTextY" data-frame-control type="range" min="-8" max="8" value="0" /></label>
+            <label id="blurPhotoScaleRow"><span>虚化沉浸原图占比 <output id="blurPhotoScaleValue">76%</output></span><input id="blurPhotoScale" data-frame-control type="range" min="50" max="86" value="76" /></label>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel-section settings-section">
+        <div class="section-heading"><span>04</span><h2>画面信息</h2></div>
+        <div class="watermark-picker">
+          <span>水印样式 <small>仅用于基础质感</small></span>
+          <div id="watermarkGroup" role="radiogroup" aria-label="水印样式">
+            <button type="button" role="radio" aria-checked="false" data-watermark="none">关闭</button>
+            <button class="active" type="button" role="radio" aria-checked="true" data-watermark="classic">经典双行</button>
+            <button type="button" role="radio" aria-checked="false" data-watermark="film">胶片边码</button>
+            <button type="button" role="radio" aria-checked="false" data-watermark="label">旅行标签</button>
+            <button type="button" role="radio" aria-checked="false" data-watermark="minimal">极简角标</button>
+          </div>
+        </div>
+        <div class="watermark-toggles">
+          <label><input id="showDate" type="checkbox" checked /><span>显示日期</span></label>
+          <label><input id="showPlace" type="checkbox" checked /><span>显示地点</span></label>
+        </div>
+        <div class="field-row">
+          <label><span>日期</span><input id="dateInput" type="date" /></label>
+          <label><span>地点</span><input id="placeInput" type="text" maxlength="32" placeholder="SHANGHAI" /></label>
+        </div>
+        <label class="custom-watermark"><span>自定义文字</span><input id="watermarkText" type="text" maxlength="48" placeholder="例如：SUMMER IN SHANGHAI" /></label>
+        <div class="format-row" aria-label="画面比例">
+          <span>比例</span>
+          <div id="formatGroup">
+            <button type="button" data-format="original">原图</button>
+            <button class="active" type="button" data-format="portrait">3:4</button>
+            <button type="button" data-format="square">1:1</button>
+          </div>
+        </div>
+        <div class="quality-picker" id="qualityPicker">
+          <span>基础质感导出 <small id="qualityHint">原片级 · 尽量保留原始像素</small></span>
+          <div id="qualityGroup" role="radiogroup" aria-label="基础质感导出画质">
+            <button type="button" role="radio" aria-checked="false" data-quality="standard"><strong>标准</strong><small>轻量</small></button>
+            <button type="button" role="radio" aria-checked="false" data-quality="high"><strong>高清</strong><small>平衡</small></button>
+            <button class="active" type="button" role="radio" aria-checked="true" data-quality="ultra"><strong>原片级</strong><small>优先</small></button>
+          </div>
+          <p>只影响基础质感；保存或下载时才进行高分辨率渲染。创作 Skill 的清晰度由图片模型决定。</p>
+        </div>
+      </section>
+
+      <section class="panel-section api-settings-section" id="apiSettingsSection">
+        <div class="section-heading"><span>05</span><h2>AI 接口设置</h2></div>
+        <form id="apiConfigForm" class="api-config-form" autocomplete="off">
+          <div class="api-config-heading"><span><i id="apiConfigDot"></i><strong id="apiConfigState">正在读取配置…</strong></span><small>只保存在本机，不进入 Git</small></div>
+          <label><span>接口地址</span><input id="relayBaseUrl" name="baseUrl" type="url" maxlength="400" placeholder="https://usa0.top/v1" required /></label>
+          <label><span>图片模型 Key <small id="imageKeyState">尚未保存</small></span><input id="imageApiKey" name="imageApiKey" type="password" maxlength="1000" placeholder="粘贴新的生图 Key" autocomplete="new-password" /></label>
+          <label><span>图片模型</span><input id="imageModel" name="imageModel" type="text" maxlength="120" placeholder="gpt-image-2.5-sunburst" required /></label>
+          <details>
+            <summary>文字模型（可选）</summary>
+            <label><span>文字模型 Key <small id="textKeyState">尚未保存</small></span><input id="textApiKey" name="textApiKey" type="password" maxlength="1000" placeholder="留空即可" autocomplete="new-password" /></label>
+            <label><span>文字模型</span><input id="textModel" name="textModel" type="text" maxlength="120" placeholder="gpt-5.6-sol" /></label>
+          </details>
+          <button id="apiConfigSave" type="submit">保存 API 配置</button>
+          <p id="apiConfigMessage" role="status">留空的 Key 会保留现有值；网页不会回显完整密钥。</p>
+          <div class="api-config-location"><span>保存位置</span><code id="apiConfigPath">正在读取…</code></div>
+        </form>
+      </section>
+    </aside>
+
+    <section class="preview-stage" aria-label="效果预览">
+      <div class="stage-toolbar">
+        <div class="view-switch" id="viewSwitch">
+          <button class="active" type="button" data-view="result">效果</button>
+          <button type="button" data-view="original">原图</button>
+        </div>
+        <span id="renderStatus">等待导入照片</span>
+        <button id="fitButton" class="icon-button" type="button" aria-label="适合画布">适合画布</button>
+      </div>
+
+      <div class="canvas-wrap" id="canvasWrap">
+        <div class="empty-state" id="emptyState">
+          <div class="empty-art" aria-hidden="true"><span></span><i></i><b></b></div>
+          <h1>把一张照片，变成一页记忆</h1>
+          <p>基础质感在本机处理；只有选择创作 Skill 时才会调用 AI。</p>
+          <button id="emptyImport" type="button">选择照片</button>
+        </div>
+        <canvas id="previewCanvas" hidden></canvas>
+      </div>
+
+      <div class="stage-footer">
+        <p id="styleDescription"><strong>富士风格·经典负片</strong><span>适合街拍与旅行，保留暖色高光并加入青绿色阴影。</span></p>
+        <div class="actions">
+          <button class="secondary-action" id="downloadButton" type="button" disabled>下载 PNG</button>
+          <button class="primary-action" id="saveButton" type="button" disabled><span>保存到本地</span><kbd>↵</kbd></button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="history-drawer" id="historyDrawer" aria-label="作品记录" aria-hidden="true">
+      <div class="drawer-heading"><div><span>本机作品</span><h2>最近生成</h2></div><button id="historyClose" type="button" aria-label="关闭">×</button></div>
+      <div id="historyList" class="history-list"></div>
+      <p class="drawer-note">所有原图、成图与记录都保存在本机数据目录。</p>
+    </aside>
+  </main>
+
+  <aside class="skill-preview-popover" id="skillPreviewPopover" role="tooltip" aria-live="polite" hidden>
+    <header>
+      <span>效果预览</span>
+      <strong id="skillPreviewTitle">创作 Skill</strong>
+    </header>
+    <div class="skill-preview-comparison" id="skillPreviewComparison"></div>
+    <footer id="skillPreviewHint">把 before 与 after 图片放入对应文件夹后刷新网页。</footer>
+  </aside>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
