@@ -67,11 +67,32 @@
           <button class="skill-card" type="button" role="radio" aria-checked="false" data-skill="postcard-prompt">
             <span class="skill-mark peach">信</span><span><strong>旅行明信片</strong><small>截图提示词模板</small></span><b class="prompt">提示词</b>
           </button>
+          <button class="skill-card" type="button" role="radio" aria-checked="false" data-skill="pencil-memory-postcard">
+            <span class="skill-mark gold">诗</span><span><strong>彩铅记忆</strong><small>3:4 · 小主体与大留白</small></span><b>AI 创作</b>
+          </button>
           <button class="skill-card" type="button" role="radio" aria-checked="false" data-skill="metal-badge-prompt">
             <span class="skill-mark steel">徽</span><span><strong>金属徽章</strong><small>截图提示词模板</small></span><b class="prompt">提示词</b>
           </button>
         </div>
-        <div class="skill-note" id="skillNote"><span class="status-dot ready"></span><p><strong>AI 创作区</strong><small>点击任一 Skill 后，生成按钮会调用图片模型。</small></p></div>
+        <div class="skill-note" id="skillNote"><span class="status-dot ready"></span><p><strong>AI 创作区</strong><small>默认直接用照片与 Skill 生图；文字分析和生成后检查均可选。</small></p></div>
+        <div class="creative-controls" id="creativeControls" hidden>
+          <label for="creativeBrief">补充创作要求（可选）</label>
+          <textarea id="creativeBrief" maxlength="1200" rows="3" placeholder="例如：只取主要建筑的轮廓，不加方框；图章小一点放右下角，保留蓝色和金色。"></textarea>
+          <label for="aiResolution">AI 输出尺寸</label>
+          <select id="aiResolution"><option value="standard">1K 画布 · 推荐，减少中转站超时</option><option value="high">更大画布 · 约 1.5K，等待更久</option></select>
+          <label class="review-toggle"><input id="planningEnabled" type="checkbox" />文字分析图片（可选：先识别与策划，会增加等待和费用）</label>
+          <label class="review-toggle"><input id="reviewEnabled" type="checkbox" />生成后检查效果（独立可选，额外调用文字模型）</label>
+          <p class="format-hint">两项都不勾选时，只调用生图接口，不使用文字模型。</p>
+        </div>
+        <details class="ai-plan-panel" id="aiPlanPanel" hidden>
+          <summary>本次生成方式与最终提示词</summary>
+          <p id="aiPlanSummary"></p>
+          <p id="aiPlanDecisions"></p>
+          <textarea id="aiFinalPrompt" rows="8" readonly aria-label="实际发送给图片模型的提示词"></textarea>
+          <button type="button" id="copyFinalPrompt">复制最终提示词</button>
+          <p id="aiReviewResult" role="status"></p>
+          <p id="aiPlanPath"></p>
+        </details>
       </section>
 
       <section class="panel-section">
@@ -173,13 +194,16 @@
         </div>
         <label class="custom-watermark"><span>自定义文字</span><input id="watermarkText" type="text" maxlength="48" placeholder="例如：SUMMER IN SHANGHAI" /></label>
         <div class="format-row" aria-label="画面比例">
-          <span>比例</span>
+          <span id="formatLabel">比例</span>
           <div id="formatGroup">
+            <button type="button" data-format="skill" hidden>Skill 默认</button>
             <button type="button" data-format="original">原图</button>
+            <button type="button" data-format="landscape">4:3</button>
             <button class="active" type="button" data-format="portrait">3:4</button>
             <button type="button" data-format="square">1:1</button>
           </div>
         </div>
+        <p class="format-hint" id="formatHint">比例影响基础质感的效果与导出；点击“原图”可查看完整照片。</p>
         <div class="quality-picker" id="qualityPicker">
           <span>基础质感导出 <small id="qualityHint">原片级 · 尽量保留原始像素</small></span>
           <div id="qualityGroup" role="radiogroup" aria-label="基础质感导出画质">
@@ -197,11 +221,13 @@
           <div class="api-config-heading"><span><i id="apiConfigDot"></i><strong id="apiConfigState">正在读取配置…</strong></span><small>只保存在本机，不进入 Git</small></div>
           <label><span>接口地址</span><input id="relayBaseUrl" name="baseUrl" type="url" maxlength="400" placeholder="https://usa0.top/v1" required /></label>
           <label><span>图片模型 Key <small id="imageKeyState">尚未保存</small></span><input id="imageApiKey" name="imageApiKey" type="password" maxlength="1000" placeholder="粘贴新的生图 Key" autocomplete="new-password" /></label>
-          <label><span>图片模型</span><input id="imageModel" name="imageModel" type="text" maxlength="120" placeholder="gpt-image-2.5-sunburst" required /></label>
+          <label><span>图片模型</span><input id="imageModel" name="imageModel" type="text" maxlength="120" placeholder="gpt-image-2-high" required /></label>
+          <p>当前推荐 gpt-image-2-high 高质量档。Sunburst / Flare 通道可用时使用最高质量 max，其他已知 GPT 图片型号使用 high；耗时和费用以接口实际计费为准。</p>
           <details>
-            <summary>文字模型（可选）</summary>
-            <label><span>文字模型 Key <small id="textKeyState">尚未保存</small></span><input id="textApiKey" name="textApiKey" type="password" maxlength="1000" placeholder="留空即可" autocomplete="new-password" /></label>
+            <summary>文字视觉模型（可选：图片分析或效果检查）</summary>
+            <label><span>文字模型 Key <small id="textKeyState">尚未保存</small></span><input id="textApiKey" name="textApiKey" type="password" maxlength="1000" placeholder="粘贴文字模型 Key；已保存则留空" autocomplete="new-password" /></label>
             <label><span>文字模型</span><input id="textModel" name="textModel" type="text" maxlength="120" placeholder="gpt-5.6-sol" /></label>
+            <label><span>策划思考档位</span><select id="textReasoning" name="textReasoning"><option value="medium">中档 medium · 推荐平衡</option><option value="high">高档 high · 更长等待</option><option value="low">低档 low · 优先速度</option></select></label>
           </details>
           <button id="apiConfigSave" type="submit">保存 API 配置</button>
           <p id="apiConfigMessage" role="status">留空的 Key 会保留现有值；网页不会回显完整密钥。</p>

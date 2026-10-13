@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1600" viewBox="0 0 2400 1600">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#80aeb4"/><stop offset=".6" stop-color="#e2d8ba"/><stop offset="1" stop-color="#efd3ad"/></linearGradient>
+    <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#648f91"/><stop offset="1" stop-color="#233f46"/></linearGradient>
+    <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff6ce"/><stop offset="1" stop-color="#edbc79"/></linearGradient>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".5" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope=".12"/></feComponentTransfer><feBlend in="SourceGraphic" mode="soft-light"/></filter>
+  </defs>
+  <g filter="url(#grain)">
+    <path fill="url(#sky)" d="M0 0h2400v1600H0z"/>
+    <circle fill="url(#sun)" cx="1660" cy="440" r="160"/>
+    <path fill="#c7c7b5" opacity=".6" d="M0 650 170 580 310 610 530 470 790 610 1050 560 1330 630 1500 620 1760 550 1950 620 2180 510 2400 600v300H0z"/>
+    <path fill="#77908d" d="m0 750 220-110 170 60 180-100 210 160 300-70 180 70 170-40 180 110 350-70 240 110v300H0z"/>
+    <path fill="url(#sea)" d="M0 880h2400v720H0z"/>
+    <path fill="#f3d6a0" opacity=".22" d="m1560 880 190 2-130 38 190 25-235 31 280 44-320 32 320 52-365 28 325 71-300 66-95-76 45-75-40-70 100-95-70-70 90-55z"/>
+    <g fill="none" stroke="#d9dbc6" stroke-width="3" opacity=".3">
+      <path d="M220 1025h420m250-75h230m850 40h320M720 1125h270m450-95h180M120 1250h310m1410-90h330M600 1400h390m140-155h120M1550 1450h230M180 1500h150"/>
+    </g>
+    <path fill="#c9b28b" d="m0 850 220 60 210 125 270 125 210 200 430 240H0z"/>
+    <path fill="#506350" d="m0 830 140 20 155 90 120 135 120 60 130 150 290 215 250 100H0z"/>
+    <path fill="#394f43" d="m0 950 180 40 190 160 120 210 330 240H0z"/>
+    <path fill="#d4c19c" d="M120 990c150 25 175 150 360 220s195 220 370 260l-60 55c-165-50-160-170-345-270S255 1070 90 1040z"/>
+    <path fill="#6b6d58" d="m2210 840 190-70v180l-360 80 40-65z"/>
+    <g fill="#f3ead2"><path d="m1410 1055 28-150 70 151z"/><path d="m1448 1055-5-135 83 131z" opacity=".8"/></g>
+    <path fill="#283f42" d="m1392 1066 145-5-33 30h-89z"/>
+    <g fill="none" stroke="#445c59" stroke-width="5" stroke-linecap="round"><path d="m540 290 23-10 24 10m70 39 18-8 18 8m310-98 20-9 20 9"/></g>
+    <g fill="#263f35"><path d="m80 1150 30-215 14 213 39-305 17 307 50-185-15 207z"/><path d="m114 1160 28 220h-23z"/></g>
+  </g>
+</svg>

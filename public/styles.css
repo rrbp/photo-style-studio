@@ -90,6 +90,16 @@ button { color: inherit; }
 .skill-note .status-dot.license { background:#b88150; } .skill-note .status-dot.prompt { background:#756886; }
 .skill-note p, .skill-note strong, .skill-note small { display:block; margin:0; }
 .skill-note strong { font-size:11px; } .skill-note small { margin-top:2px; color:var(--muted); font-size:10px; line-height:1.4; }
+.creative-controls { margin-top:12px; display:grid; gap:7px; font-size:11px; }
+.creative-controls select { width:100%; padding:8px; border:1px solid var(--line); border-radius:8px; background:white; font:11px "Microsoft YaHei",sans-serif; }
+.creative-controls textarea, .ai-plan-panel textarea { width:100%; min-width:0; resize:vertical; border:1px solid var(--line); border-radius:8px; padding:9px; background:white; color:var(--ink); font:11px/1.5 "Microsoft YaHei",sans-serif; }
+.creative-controls .review-toggle { display:flex; gap:6px; align-items:flex-start; color:var(--muted); font-size:10px; }
+.ai-plan-panel { margin-top:12px; padding:10px; border:1px solid var(--line); border-radius:9px; background:#f3f1e9; }
+.ai-plan-panel summary { cursor:pointer; font-size:11px; font-weight:700; }
+.ai-plan-panel p { font-size:10px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
+.ai-plan-panel textarea { font:10px/1.5 ui-monospace,Consolas,monospace; }
+.ai-plan-panel button { margin-top:6px; padding:6px 9px; background:white; border:1px solid var(--line); border-radius:6px; cursor:pointer; font-size:10px; }
+#aiReviewResult.warning { color:#a24f35; }
 .skill-preview-popover { position:fixed; z-index:80; width:min(480px,calc(100vw - 24px)); padding:15px; border:1px solid rgba(174,174,163,.8); border-radius:16px; background:rgba(251,250,246,.98); box-shadow:0 22px 65px rgba(24,33,29,.23); pointer-events:none; backdrop-filter:blur(14px); }
 .skill-preview-popover header { display:flex; align-items:baseline; justify-content:space-between; gap:16px; margin-bottom:11px; }
 .skill-preview-popover header span { color:var(--accent-dark); font-size:10px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; }
@@ -180,6 +190,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .format-row div { display: grid; grid-template-columns: repeat(3,1fr); padding: 3px; background: #eceae3; border-radius: 9px; }
 .format-row button { border: 0; background: transparent; border-radius: 7px; padding: 7px; font-size: 12px; cursor: pointer; }
 .format-row button.active { background: white; box-shadow: 0 2px 7px rgba(31,36,33,.08); }
+.format-hint { margin: 8px 1px 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
 .quality-picker { margin-top:14px; padding:12px; border:1px solid var(--line); border-radius:11px; background:#f5f3ed; }
 .quality-picker > span { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:8px; color:var(--muted); font-size:12px; }
 .quality-picker > span small { color:#8b918c; font-size:9px; text-align:right; }
@@ -204,6 +215,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .api-config-form label > span { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:5px; color:var(--muted); font-size:10px; }
 .api-config-form label > span small { color:#8d928e; font-size:9px; }
 .api-config-form input { width:100%; min-width:0; border:1px solid var(--line); border-radius:8px; background:white; padding:9px 8px; color:var(--ink); font:10px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace; outline:none; }
+.api-config-form select { width:100%; padding:9px 8px; border:1px solid var(--line); border-radius:8px; background:white; color:var(--ink); font-family:inherit; font-size:11px; line-height:1.3; }
 .api-config-form input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(216,102,61,.09); }
 .api-config-form details { border:1px solid rgba(49,57,53,.1); border-radius:9px; background:#eeece5; }
 .api-config-form summary { padding:9px 10px; color:#59615d; cursor:pointer; font-size:10px; font-weight:700; }

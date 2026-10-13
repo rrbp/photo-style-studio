@@ -5,19 +5,22 @@ $dataDirectory = Join-Path (Split-Path -Parent $projectDirectory) "PhotoStyleStu
 $resourceDirectory = Join-Path $projectDirectory "resources"
 $pythonEnvironment = Join-Path $projectDirectory ".venv"
 
-foreach ($name in @("uploads", "outputs", "projects", "cache", "models", "config", "logs", "skills", "skill-previews")) {
+foreach ($name in @("uploads", "outputs", "projects", "plans", "cache", "models", "config", "logs", "skills", "skill-previews")) {
   New-Item -ItemType Directory -Force -Path (Join-Path $dataDirectory $name) | Out-Null
 }
 
 $skillSource = Join-Path $resourceDirectory "skills"
 if (Test-Path -LiteralPath $skillSource) {
   Get-ChildItem -LiteralPath $skillSource -Directory | ForEach-Object {
-    $sourcePrompt = Join-Path $_.FullName "RUNTIME_PROMPT.md"
+    $sourceDirectory = $_.FullName
     $targetDirectory = Join-Path (Join-Path $dataDirectory "skills") $_.Name
-    $targetPrompt = Join-Path $targetDirectory "RUNTIME_PROMPT.md"
-    if ((Test-Path -LiteralPath $sourcePrompt) -and -not (Test-Path -LiteralPath $targetPrompt)) {
-      New-Item -ItemType Directory -Force -Path $targetDirectory | Out-Null
-      Copy-Item -LiteralPath $sourcePrompt -Destination $targetPrompt
+    Get-ChildItem -LiteralPath $sourceDirectory -File -Recurse | ForEach-Object {
+      $relativeFile = $_.FullName.Substring($sourceDirectory.Length + 1)
+      $targetFile = Join-Path $targetDirectory $relativeFile
+      if (-not (Test-Path -LiteralPath $targetFile)) {
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $targetFile) | Out-Null
+        Copy-Item -LiteralPath $_.FullName -Destination $targetFile
+      }
     }
     New-Item -ItemType Directory -Force -Path (Join-Path (Join-Path $dataDirectory "skill-previews") $_.Name) | Out-Null
   }

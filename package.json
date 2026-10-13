@@ -4,7 +4,8 @@
   "private": true,
   "description": "A local-first photo styling studio.",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
   },
   "engines": {
     "node": ">=18"

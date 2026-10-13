@@ -3,8 +3,12 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { execFile } = require("child_process");
+const { initializeNetwork, networkErrorDetails, networkErrorMessage, fetchGeneratedImage } = require("./network");
+const NETWORK_STATUS = initializeNetwork();
+const { resolveCanvas, loadPlanningRules, buildPlanningPayload, buildDirectImagePrompt, validatePlan, buildReviewPayload, validateReview } = require("./planner");
 
 const PORT = Number(process.env.PORT || 4173);
+const AI_WORKFLOW = "optional-photo-plan-generate-review";
 const HOST = "127.0.0.1";
 const PUBLIC_DIR = path.join(__dirname, "public");
 const RESOURCE_DIR = path.join(__dirname, "resources");
@@ -12,6 +16,7 @@ const DATA_DIR = path.resolve(process.env.PHOTO_STYLE_DATA_DIR || path.join(__di
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
 const OUTPUT_DIR = path.join(DATA_DIR, "outputs");
 const PROJECT_DIR = path.join(DATA_DIR, "projects");
+const PLAN_DIR = path.join(DATA_DIR, "plans");
 const CACHE_DIR = path.join(DATA_DIR, "cache");
 const MODEL_DIR = path.join(DATA_DIR, "models");
 const CONFIG_DIR = path.join(DATA_DIR, "config");
@@ -26,8 +31,18 @@ const SEGMENT_SCRIPT = path.join(__dirname, "segment.py");
 const OPENAI_REQUEST_SCRIPT = path.join(__dirname, "openai-request.ps1");
 const MAX_REQUEST_BYTES = 320 * 1024 * 1024;
 
-for (const dir of [UPLOAD_DIR, OUTPUT_DIR, PROJECT_DIR, CACHE_DIR, MODEL_DIR, CONFIG_DIR, LOG_DIR, SKILL_DIR, SKILL_PREVIEW_DIR]) {
+for (const dir of [UPLOAD_DIR, OUTPUT_DIR, PROJECT_DIR, PLAN_DIR, CACHE_DIR, MODEL_DIR, CONFIG_DIR, LOG_DIR, SKILL_DIR, SKILL_PREVIEW_DIR]) {
   fs.mkdirSync(dir, { recursive: true });
+}
+
+function copyMissingResourceFiles(sourceDirectory, targetDirectory) {
+  fs.mkdirSync(targetDirectory, { recursive: true });
+  for (const entry of fs.readdirSync(sourceDirectory, { withFileTypes: true })) {
+    const source = path.join(sourceDirectory, entry.name);
+    const target = path.join(targetDirectory, entry.name);
+    if (entry.isDirectory()) copyMissingResourceFiles(source, target);
+    else if (entry.isFile() && !fs.existsSync(target)) fs.copyFileSync(source, target);
+  }
 }
 
 function seedPortableResources() {
@@ -35,11 +50,7 @@ function seedPortableResources() {
   if (fs.existsSync(sourceSkills)) {
     for (const entry of fs.readdirSync(sourceSkills, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
-      const sourcePrompt = path.join(sourceSkills, entry.name, "RUNTIME_PROMPT.md");
-      const targetPrompt = path.join(SKILL_DIR, entry.name, "RUNTIME_PROMPT.md");
-      if (!fs.existsSync(sourcePrompt) || fs.existsSync(targetPrompt)) continue;
-      fs.mkdirSync(path.dirname(targetPrompt), { recursive: true });
-      fs.copyFileSync(sourcePrompt, targetPrompt);
+      copyMissingResourceFiles(path.join(sourceSkills, entry.name), path.join(SKILL_DIR, entry.name));
     }
   }
   const previewReadme = path.join(RESOURCE_DIR, "skill-previews", "README.md");
@@ -104,9 +115,10 @@ const FALLBACK_SKILL_PROMPTS = {
   "scenes-gathered-zine-v1-3": "Preserve an unmistakable portion of the real photograph as the visual anchor. Extend outward with torn fibrous paper edges, single-elevation sketching, restrained editorial collage and tactile print texture.",
   "scene-distillation-zine-v1-3": "Do not simply filter the whole photograph. Extract its semantic core, recognizable people or landmark, and rebuild it as a new editorial artwork using illustration, paper, selective color and spacious composition.",
   "make-tape-collage": "Recompose the photograph as a sophisticated handmade tape collage with torn paper, translucent masking tape, layered scrapbook depth and clean intentional spacing. Preserve faces and key scene identity.",
-  "make-photo-stamp-archive": "Faithfully preserve the photograph while presenting it as a refined archival print with a customizable embossed stamp impression, subtle ink transfer, paper wear and museum-like spacing. Do not add random text.",
+  "make-photo-stamp-archive": "Create a flat archival direct splice: faithful photograph on the left at 55%, clean warm-white paper on the right at 45%, one straight seam. Leave 70% of the paper blank. Place one compact subject-specific hand-pressed ink seal with a short typewriter caption in a balancing corner, occupying about 30% of the paper. Preserve original hue relationships with a dominant spot color and muted supporting inks. Show dry ink, worn halftone and slight registration error, never raised embossing or a pasted miniature photo. Use a complete four-sided ink border for square seals. No torn main seam, gradients, book mockup, heavy aging, stickers or invented content.",
   "mono-color": "Create a high-end one- or two-ink editorial print with strong typography-free hierarchy, halftone dots, light misregistration, paper grain, bold negative space and a restrained screen-print palette.",
-  "postcard-prompt": "Create a vertical 3:4 artistic travel postcard. Keep the original photograph intact in the upper 55%. Separate it with a natural irregular torn-paper edge. In the lower half, redraw the photographed subject as a small borderless colored-pencil and silkscreen-style illustration using 2–4 muted colors, generous warm old-paper negative space, and a subtle worn navy circular postmark near the boundary. Do not add postage stamps, coordinates, frames, mockups, curled corners, watermarks or repeated text.",
+  "postcard-prompt": "Create a vertical 3:4 artistic travel postcard. Keep the original photograph and meaningful scenery intact in the upper 55%, separated by a natural irregular torn-paper edge. Reinterpret the recognizable scene below as an airy borderless colored-pencil and silkscreen illustration, retaining the main subject, significant surroundings, important objects, relative scale and foreground/background relationships. Simplify texture, not meaningful scenery; do not reduce the scene to a tiny isolated cutout or erase context to maximize blank space. Use 2–4 muted source colors on warm old paper. Add exactly one small worn circular postmark near the right side of the photo-paper boundary, avoiding important content and using ink coordinated with the photograph's dominant color mood, not fixed navy. Put only the supplied photo date inside the postmark, preserving its year/month/day; do not repeat it at the bottom or invent a date when missing. A supplied place may appear once as a quiet bottom label. Do not force a subject-name label, add absent scenery, invented postal wording, postage stamps, extra seals, coordinates, frames, mockups, curled corners, watermarks or repeated text.",
+  "pencil-memory-postcard": "Create one strict portrait 3:4 independent art-publication diptych, with upper photography and lower handmade illustration occupying exactly 50% each. Preserve the source subject, face, proportions, pose, clothes, objects, composition, perspective and natural texture/light; allow only restrained grading and, if necessary, seamless realistic peripheral environment extension, never subject replacement, stretching or loss of important content. Center one tiny recognizable source-derived narrative motif occupying about 10–20% of the lower panel area on rough warm-white paper with extensive negative space. Use delicate irregular hand-drawn lines and a few crisp flat acrylic color shapes, visible fibers, dry strokes and restrained handmade imperfections; simplify environment without losing key actions, objects or relationships. Derive at most four main illustration colors from the source, harmonized with the photograph. Add only small, accurate, optional text when appropriate; omit uncertain wording. Despite the display name, avoid colored-pencil and crayon textures, watercolor washes, pure line art, complex realistic illustration, heavy oil paint, slick digital art, 3D, cartoons, mascots, ads, dense decoration, excessive text, fake copy, logos, signatures and watermarks. Do not import torn edges or postmarks from other styles. Return one finished quiet poetic artwork, not a mockup.",
   "metal-badge-prompt": "Extract the most recognizable subject and transform it into an exquisite three-dimensional metal badge: polished gold outline, engraved micro-details, enamel color fills sampled from the photo, upper-left highlight, lower-right soft shadow, clean premium product presentation, no stickers and no added words."
 };
 
@@ -168,6 +180,11 @@ function loadSkillPrompt(skill) {
   try {
     const prompt = fs.readFileSync(files.runtimePromptFile, "utf8").trim();
     if (prompt) return { prompt, source: "runtime-file", ...files };
+  } catch { /* Try the portable source before the last-resort built-in prompt. */ }
+  const bundledPromptFile = path.join(RESOURCE_DIR, "skills", skill, "RUNTIME_PROMPT.md");
+  try {
+    const prompt = fs.readFileSync(bundledPromptFile, "utf8").trim();
+    if (prompt) return { prompt, source: "bundled-file", ...files, runtimePromptFile: bundledPromptFile };
   } catch { /* Fall back to the built-in prompt so the site remains usable. */ }
   return { prompt: FALLBACK_SKILL_PROMPTS[skill], source: "built-in-fallback", ...files };
 }
@@ -212,8 +229,15 @@ function readAIConfig() {
     textApiKey: String(process.env.TEXT_API_KEY || relay.TEXT_API_KEY || fallbackKey).trim(),
     imageApiKey: String(process.env.IMAGE_API_KEY || relay.IMAGE_API_KEY || fallbackKey).trim(),
     textModel: String(process.env.TEXT_MODEL || relay.TEXT_MODEL || "gpt-5.6-sol").trim(),
-    imageModel: String(process.env.IMAGE_MODEL || relay.IMAGE_MODEL || "gpt-image-2.5-sunburst").trim()
+    textReasoning: ["low", "medium", "high"].includes(process.env.TEXT_REASONING || relay.TEXT_REASONING) ? (process.env.TEXT_REASONING || relay.TEXT_REASONING) : "medium",
+    imageModel: String(process.env.IMAGE_MODEL || relay.IMAGE_MODEL || "gpt-image-2-high").trim()
   };
+}
+
+function imageQualityForModel(model) {
+  if (/^gpt-image-2\.5-(?:sunburst|flare)(?:-\d{4}-\d{2}-\d{2})?$/.test(model)) return "max";
+  if (/^gpt-image-(?:1(?:\.5|-mini)?|2(?:-high|-\d{4}-\d{2}-\d{2})?)$/.test(model)) return "high";
+  return "auto";
 }
 
 function cleanConfigValue(value, name, maxLength = 512) {
@@ -232,12 +256,15 @@ function saveAIConfig(body) {
   const textApiKey = cleanConfigValue(body.textApiKey || current.TEXT_API_KEY || "", "文字模型 Key", 1000);
   const imageApiKey = cleanConfigValue(body.imageApiKey || current.IMAGE_API_KEY || "", "图片模型 Key", 1000);
   const textModel = cleanConfigValue(body.textModel || current.TEXT_MODEL || "gpt-5.6-sol", "文字模型", 120);
-  const imageModel = cleanConfigValue(body.imageModel || current.IMAGE_MODEL || "gpt-image-2.5-sunburst", "图片模型", 120);
+  const textReasoning = cleanConfigValue(body.textReasoning || current.TEXT_REASONING || "medium", "策划思考档位", 12);
+  if (!["low", "medium", "high"].includes(textReasoning)) throw new Error("策划思考档位必须是 low、medium 或 high");
+  const imageModel = cleanConfigValue(body.imageModel || current.IMAGE_MODEL || "gpt-image-2-high", "图片模型", 120);
   const contents = [
     `RELAY_BASE_URL=${baseUrl}`,
     `TEXT_API_KEY=${textApiKey}`,
     `IMAGE_API_KEY=${imageApiKey}`,
     `TEXT_MODEL=${textModel}`,
+    `TEXT_REASONING=${textReasoning}`,
     `IMAGE_MODEL=${imageModel}`,
     ""
   ].join("\n");
@@ -346,6 +373,7 @@ async function handleSave(req, res) {
       place: String(body.place || "").slice(0, 80),
       output: outputName,
       source: sourceName,
+      aiJobId: /^ai-\d+-[a-f0-9]+$/.test(String(body.aiJobId || "")) ? body.aiJobId : null,
       dataDirectory: DATA_DIR
     };
     fs.writeFileSync(path.join(PROJECT_DIR, `${id}.json`), JSON.stringify(record, null, 2), "utf8");
@@ -395,44 +423,21 @@ function apiErrorMessage(status, responseBody, stage = "AI") {
     return `${stage}请求频率受限，请稍等一分钟后重试`;
   }
   if (status === 403) return `${stage} Key 所在分组没有使用该模型的权限`;
+  if (status === 524) return `${stage}接口在中转站等待超时（HTTP 524），当前请求未拿到结果，请稍后重试`;
+  if (status === 502 || status === 503 || status === 504) return `中转站${stage}通道暂时不可用（HTTP ${status}），请稍后重试或切换可用模型；这通常不是 Key 配置问题`;
   const message = responseBody?.error?.message;
   return typeof message === "string" ? message.slice(0, 300) : `${stage}调用失败，请稍后重试`;
 }
 
-async function callRelay(apiKey, url, payload) {
-  try {
+async function callRelay(apiKey, url, payload, timeoutMs = 180000) {
     const response = await fetch(url, {
       method: "POST",
       headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(600000)
+      signal: AbortSignal.timeout(timeoutMs)
     });
-    const body = await response.json().catch(() => ({}));
+    const body = await response.json().catch(() => ({ error: { message: `文字接口返回了无法解析的响应（HTTP ${response.status}）` } }));
     return { status: response.status, body };
-  } catch (networkError) {
-    const id = `openai-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
-    const requestPath = path.join(CACHE_DIR, `${id}-request.json`);
-    const responsePath = path.join(CACHE_DIR, `${id}-response.json`);
-    const statusPath = path.join(CACHE_DIR, `${id}-status.txt`);
-    try {
-      fs.writeFileSync(requestPath, JSON.stringify(payload), "utf8");
-      await runFile("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", OPENAI_REQUEST_SCRIPT, requestPath, responsePath, statusPath, url], {
-        windowsHide: true,
-        timeout: 620000,
-        maxBuffer: 1024 * 1024,
-        env: { ...process.env, RELAY_API_KEY: apiKey }
-      });
-      const status = Number(fs.readFileSync(statusPath, "utf8").trim()) || 500;
-      const raw = fs.readFileSync(responsePath, "utf8");
-      let body;
-      try { body = JSON.parse(raw); } catch { body = { error: { message: raw.slice(0, 300) } }; }
-      return { status, body };
-    } finally {
-      for (const filePath of [requestPath, responsePath, statusPath]) {
-        try { fs.unlinkSync(filePath); } catch {}
-      }
-    }
-  }
 }
 
 async function callRelayImageEdit(apiKey, url, model, prompt, imageDataUrl, size) {
@@ -443,6 +448,8 @@ async function callRelayImageEdit(apiKey, url, model, prompt, imageDataUrl, size
   form.append("prompt", prompt);
   form.append("image", new Blob([source.buffer], { type: contentType }), `reference.${source.extension}`);
   form.append("size", size);
+  form.append("quality", imageQualityForModel(model));
+  form.append("output_format", "png");
   const response = await fetch(url, {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}` },
@@ -458,6 +465,9 @@ function messageText(body) {
   if (typeof content === "string") return content.trim();
   if (Array.isArray(content)) return content.map((part) => part?.text || part?.content || "").join("\n").trim();
   if (typeof body?.output_text === "string") return body.output_text.trim();
+  if (Array.isArray(body?.output)) return body.output.filter((item) => item?.type === "message")
+    .flatMap((item) => item.content || []).filter((part) => part.type === "output_text")
+    .map((part) => part.text || "").join("\n").trim();
   return "";
 }
 
@@ -487,20 +497,61 @@ function findImageReference(value, depth = 0) {
   return "";
 }
 
-async function localizeImage(reference) {
+async function localizeImage(reference, job) {
   if (reference.startsWith("data:image/")) return reference;
-  const response = await fetch(reference, { signal: AbortSignal.timeout(120000) });
-  if (!response.ok) throw new Error("中转站返回了图片地址，但本地下载失败");
-  const type = String(response.headers.get("content-type") || "image/png").split(";")[0];
-  if (!/^image\/(png|jpeg|webp)$/.test(type)) throw new Error("中转站返回的不是可识别图片");
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length > 80 * 1024 * 1024) throw new Error("中转站返回的图片文件异常过大");
-  return `data:${type};base64,${bytes.toString("base64")}`;
+  return fetchGeneratedImage(reference, (attempt, details) => {
+    updateAIJob(job, "processing", `图片下载连接失败，正在重试下载（${attempt}/2）`, {
+      logDetails: { phase: "image_download", downloadHost: new URL(reference).hostname, ...details }
+    });
+  });
 }
 
-async function runAIGenerationJob(job, config, prompt, image, size) {
+function savePlanningRecord(job) {
   try {
-    updateAIJob(job, "generating", `正在请求 ${config.imageModel} 生成图片`, { logDetails: { model: config.imageModel, size } });
+    fs.writeFileSync(path.join(PLAN_DIR, `${job.id}.json`), JSON.stringify({
+      jobId: job.id, skill: job.skill, createdAt: job.createdAt, status: job.status, message: job.message, error: job.error || null,
+      textModel: job.textModel, reasoning: job.textReasoning, canvas: job.canvas,
+      planningEnabled: job.planningEnabled, reviewEnabled: job.reviewEnabled, reviewModel: job.reviewModel || null,
+      promptSource: job.promptSource, promptFile: job.promptFile, ruleFiles: job.ruleFiles,
+      plan: job.plan, review: job.review || null, imageModel: job.imageModel || null, imageQuality: job.imageQuality || null
+    }, null, 2), "utf8");
+    job.planFile = path.join(PLAN_DIR, `${job.id}.json`);
+  } catch (error) {
+    logAIJob(job, "record_warning", "创作方案记录写入失败，流程继续", { filesystemCode: error.code });
+  }
+}
+
+async function runAIGenerationJob(job, config, loadedSkill, image, canvas, metadata, planningImage = image) {
+  try {
+    if (job.planningEnabled) {
+      updateAIJob(job, "planning", `正在用 ${config.textModel} 分析照片并策划创作方案（${config.textReasoning}）`, { textModel: config.textModel, textReasoning: config.textReasoning, logDetails: { model: config.textModel, reasoning: config.textReasoning, phase: "photo_analysis_and_planning" } });
+      const rules = loadPlanningRules(loadedSkill, RESOURCE_DIR);
+      job.ruleFiles = rules.files;
+      const planningCall = await callRelay(config.textApiKey, `${config.baseUrl}/responses`, buildPlanningPayload(config, job.skill, rules, planningImage, canvas, metadata));
+      if (planningCall.status < 200 || planningCall.status >= 300) {
+        const message = `照片分析与方案策划失败：${apiErrorMessage(planningCall.status, planningCall.body, "文字模型")}`;
+        updateAIJob(job, "failed", message, { error: message, logDetails: { phase: "planning", upstreamStatus: planningCall.status } });
+        return;
+      }
+      job.plan = validatePlan(messageText(planningCall.body));
+      job.plan.prompt = `Use case: compositing or style transfer according to the selected Skill. Create exactly one finished artwork on a ${canvas.aspectRatio} canvas (${canvas.size}).\n\n${job.plan.prompt}\n\nRespect the exact requested canvas ratio and the chosen design decisions. Preserve the photographic region faithfully only where the selected Skill calls for it. Do not add unrequested text, logos, watermarks, mockup scenes, or before-and-after comparisons.`;
+      updateAIJob(job, "prompt_ready", "照片分析完成，专属提示词已生成", { logDetails: { promptCharacters: job.plan.prompt.length, ruleFiles: rules.files.length, canvas: canvas.size } });
+    } else {
+      job.ruleFiles = [];
+      job.plan = {
+        mode: "direct", summary: "直接生图：已加载 Skill 运行规则，未调用文字模型分析照片或重写提示词。",
+        subject: "由图片模型依据原照片与 Skill 规则识别", motif: "直接应用所选 Skill", palette: [],
+        layout: `${canvas.aspectRatio} · ${canvas.size}`, prompt: buildDirectImagePrompt(loadedSkill.prompt, canvas, metadata)
+      };
+      updateAIJob(job, "prompt_ready", "Skill 提示词已加载，跳过文字分析，准备直接生图", { logDetails: { phase: "direct_prompt", planningEnabled: false, promptCharacters: job.plan.prompt.length, canvas: canvas.size } });
+    }
+    savePlanningRecord(job);
+    const quality = imageQualityForModel(config.imageModel);
+    const size = canvas.size;
+    const prompt = job.plan.prompt;
+    job.imageModel = config.imageModel;
+    job.imageQuality = quality;
+    updateAIJob(job, "generating", `正在请求 ${config.imageModel} 生成图片（质量：${quality}）`, { logDetails: { model: config.imageModel, quality, outputFormat: "png", size } });
     const imageCall = await callRelayImageEdit(
       config.imageApiKey,
       `${config.baseUrl}/images/edits`,
@@ -512,6 +563,7 @@ async function runAIGenerationJob(job, config, prompt, image, size) {
     if (imageCall.status < 200 || imageCall.status >= 300) {
       const error = apiErrorMessage(imageCall.status, imageCall.body, "生图模型");
       updateAIJob(job, "failed", error, { error, logDetails: { upstreamStatus: imageCall.status } });
+      savePlanningRecord(job);
       return;
     }
     updateAIJob(job, "processing", "图片已生成，正在解析结果");
@@ -519,19 +571,48 @@ async function runAIGenerationJob(job, config, prompt, image, size) {
     if (!reference) {
       const error = "生图模型已响应，但没有返回可读取的图片";
       updateAIJob(job, "failed", error, { error });
+      savePlanningRecord(job);
       return;
     }
-    const generatedImage = await localizeImage(reference);
-    updateAIJob(job, "completed", "图片生成成功，已发送到网页预览", {
+    if (!reference.startsWith("data:image/")) {
+      logAIJob(job, "processing", "已收到图片地址，开始下载", {
+        phase: "image_download", downloadHost: new URL(reference).hostname
+      });
+    }
+    const generatedImage = await localizeImage(reference, job);
+    job.image = generatedImage;
+    job.imageModel = config.imageModel;
+    job.imageQuality = quality;
+    if (job.reviewEnabled) {
+      job.reviewModel = config.textModel;
+      updateAIJob(job, "reviewing", "图片已生成，可先预览；正在检查主体、版式、配色与文字");
+      try {
+        const reviewCall = await callRelay(config.textApiKey, `${config.baseUrl}/responses`, buildReviewPayload(config, job.plan, planningImage, generatedImage), 90000);
+        if (reviewCall.status < 200 || reviewCall.status >= 300) throw new Error(apiErrorMessage(reviewCall.status, reviewCall.body, "检查模型"));
+        job.review = validateReview(messageText(reviewCall.body));
+        logAIJob(job, "review_result", job.review.summary, { passed: job.review.passed, issues: job.review.issues });
+      } catch (error) {
+        job.review = { passed: null, summary: "成图已生成，但自动检查未完成；请手动检查效果", issues: [] };
+        logAIJob(job, "review_warning", job.review.summary, { ...networkErrorDetails(error) });
+      }
+    }
+    const message = job.review?.passed === false ? "图片已生成，检查发现偏差；请查看创作方案后确认效果" : "图片生成成功，已发送到网页预览";
+    updateAIJob(job, "completed", message, {
       image: generatedImage,
-      imageModel: config.imageModel,
       completedAt: new Date().toISOString(),
       logDetails: { imageBytes: Math.round(generatedImage.length * 0.75) }
     });
+    savePlanningRecord(job);
   } catch (error) {
-    const timeout = error.name === "TimeoutError" || error.name === "AbortError" || /timed out/i.test(error.message);
-    const message = timeout ? "生成时间超过 10 分钟" : (error.message || "无法连接中转站");
-    updateAIJob(job, "failed", message, { error: message });
+    const planning = job.status === "planning";
+    const phase = planning ? "photo_analysis_and_planning" : job.status === "processing" ? "image_download_or_parse" : "generation_request";
+    const message = planning && (error.name === "TimeoutError" || error.name === "AbortError")
+      ? "文字模型策划超过 3 分钟，本次尚未调用图片模型"
+      : planning && error.message === "fetch failed"
+        ? `连接文字模型失败（${error.cause?.code || "网络错误"}），本次尚未调用图片模型`
+        : networkErrorMessage(error, job.status);
+    updateAIJob(job, "failed", message, { error: message, logDetails: { phase, ...NETWORK_STATUS, ...networkErrorDetails(error) } });
+    if (job.plan) savePlanningRecord(job);
   }
 }
 
@@ -540,22 +621,26 @@ async function handleAIGenerate(req, res) {
     const config = readAIConfig();
     if (!config.imageApiKey) return json(res, 503, { ok: false, error: "请先配置生图 Key" });
     const body = await readJson(req);
+    for (const option of ["planning", "review"]) {
+      if (body[option] !== undefined && typeof body[option] !== "boolean") return json(res, 400, { ok: false, error: `${option} 必须是 true 或 false` });
+    }
+    const planningEnabled = body.planning === true;
+    const reviewEnabled = body.review === true;
+    if ((planningEnabled || reviewEnabled) && !config.textApiKey) return json(res, 503, { ok: false, error: "已勾选文字分析或生成后检查，请补充文字模型 Key，或取消这两项以直接生图" });
     const loadedSkill = loadSkillPrompt(body.skill);
     if (!loadedSkill) return json(res, 400, { ok: false, error: "这个 Skill 尚未配置 AI 提示词" });
     const source = decodeDataUrl(body.image);
-    const size = body.format === "square" ? "1024x1024" : body.format === "original" ? "1536x1024" : "1024x1536";
-    const metadata = [body.place && `Place reference: ${String(body.place).slice(0, 60)}`, body.date && `Date reference: ${String(body.date).slice(0, 20)}`].filter(Boolean).join(". ");
-    const prompt = [
-      "Use the supplied photograph as the primary visual reference. Follow the selected specification exactly: preserve the photo faithfully where requested, and retain recognizable identity and scene relationships when reinterpretation is requested. Create exactly one polished final image, not a before-and-after comparison and not an interface mockup.",
-      loadedSkill.prompt,
-      metadata,
-      "Render only the short text explicitly required by the selected specification. Do not invent logos, false quotations, false attributions, watermarks, or extra garbled text."
-    ].filter(Boolean).join("\n\n");
+    if (body.planningImage) decodeDataUrl(body.planningImage);
+    const canvas = resolveCanvas(body.format || "skill", body.skill, body.sourceWidth, body.sourceHeight, body.aiResolution);
+    const metadata = { date: body.date, place: body.place, brief: body.brief };
     const id = `ai-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
     const job = {
       id,
-      status: "prompt_ready",
-      message: "提示词加载成功，准备生成图片",
+      status: "skill_loaded",
+      message: planningEnabled ? "Skill 规则加载成功，准备分析照片" : "Skill 规则加载成功，准备直接生图",
+      canvas,
+      planningEnabled,
+      reviewEnabled,
       skill: body.skill,
       promptSource: loadedSkill.source,
       promptFile: loadedSkill.runtimePromptFile,
@@ -565,9 +650,9 @@ async function handleAIGenerate(req, res) {
     };
     aiJobs.set(id, job);
     cleanupAIJobs();
-    logAIJob(job, "prompt_ready", job.message, { skill: body.skill, promptSource: loadedSkill.source, promptFile: loadedSkill.runtimePromptFile, inputBytes: source.buffer.length, size });
-    json(res, 202, { ok: true, jobId: id, status: job.status, message: job.message, logFile: AI_LOG_FILE });
-    setImmediate(() => runAIGenerationJob(job, config, prompt, body.image, size));
+    logAIJob(job, "skill_loaded", job.message, { skill: body.skill, planningEnabled, reviewEnabled, promptSource: loadedSkill.source, promptFile: loadedSkill.runtimePromptFile, inputBytes: source.buffer.length, size: canvas.size });
+    json(res, 202, { ok: true, jobId: id, status: job.status, message: job.message, planningEnabled, reviewEnabled, logFile: AI_LOG_FILE });
+    setImmediate(() => runAIGenerationJob(job, config, loadedSkill, body.image, canvas, metadata, body.planningImage || body.image));
   } catch (error) {
     json(res, 400, { ok: false, error: error.message || "无法创建生成任务" });
   }
@@ -583,13 +668,32 @@ function getAIGenerationJob(res, id) {
     message: job.message,
     error: job.error || null,
     imageModel: job.imageModel || null,
+    imageQuality: job.imageQuality || null,
+    textModel: job.textModel || null,
+    textReasoning: job.textReasoning || null,
+    planningEnabled: job.planningEnabled,
+    reviewEnabled: job.reviewEnabled,
+    reviewModel: job.reviewModel || null,
+    plan: job.plan || null,
+    planFile: job.planFile || null,
+    review: job.review || null,
+    canvas: job.canvas || null,
     promptSource: job.promptSource || null,
     promptFile: job.promptFile || null,
     elapsedMs: Date.now() - job.startedAt,
     logFile: AI_LOG_FILE
   };
-  if (job.status === "completed") response.image = job.image;
+  if (job.status === "completed" || job.status === "reviewing") response.image = job.image;
   json(res, 200, response);
+}
+
+function getPlanningRecord(res, id) {
+  if (!/^ai-\d+-[a-f0-9]+$/.test(id)) return json(res, 400, { ok: false, error: "方案编号格式不正确" });
+  try {
+    const planFile = path.join(PLAN_DIR, `${id}.json`);
+    const record = JSON.parse(fs.readFileSync(planFile, "utf8"));
+    return json(res, 200, { ok: true, ...record, planFile });
+  } catch { return json(res, 404, { ok: false, error: "找不到已保存的创作方案" }); }
 }
 
 function listHistory(res) {
@@ -620,12 +724,12 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/api/config") {
     const config = readAIConfig();
-    return json(res, 200, { ok: true, apiConfigured: Boolean(config.imageApiKey), textApiConfigured: Boolean(config.textApiKey), imageApiConfigured: Boolean(config.imageApiKey), baseUrl: config.baseUrl, model: config.textModel, reasoning: "disabled-for-presets", imageModel: config.imageModel, configFile: RELAY_ENV_FILE, dataDirectory: DATA_DIR });
+    return json(res, 200, { ok: true, apiConfigured: Boolean(config.imageApiKey), textApiConfigured: Boolean(config.textApiKey), imageApiConfigured: Boolean(config.imageApiKey), baseUrl: config.baseUrl, model: config.textModel, reasoning: config.textReasoning, textReasoning: config.textReasoning, workflow: AI_WORKFLOW, imageModel: config.imageModel, configFile: RELAY_ENV_FILE, dataDirectory: DATA_DIR });
   }
   if (req.method === "POST" && url.pathname === "/api/config") {
     try {
       const config = saveAIConfig(await readJson(req));
-      return json(res, 200, { ok: true, apiConfigured: Boolean(config.imageApiKey), textApiConfigured: Boolean(config.textApiKey), imageApiConfigured: Boolean(config.imageApiKey), baseUrl: config.baseUrl, model: config.textModel, imageModel: config.imageModel, configFile: RELAY_ENV_FILE, dataDirectory: DATA_DIR });
+      return json(res, 200, { ok: true, apiConfigured: Boolean(config.imageApiKey), textApiConfigured: Boolean(config.textApiKey), imageApiConfigured: Boolean(config.imageApiKey), baseUrl: config.baseUrl, model: config.textModel, reasoning: config.textReasoning, textReasoning: config.textReasoning, workflow: AI_WORKFLOW, imageModel: config.imageModel, configFile: RELAY_ENV_FILE, dataDirectory: DATA_DIR });
     } catch (error) {
       return json(res, 400, { ok: false, error: error.message || "API 配置保存失败" });
     }
@@ -644,6 +748,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname.startsWith("/api/ai-generate/")) {
     return getAIGenerationJob(res, decodeURIComponent(url.pathname.slice("/api/ai-generate/".length)));
   }
+  if (req.method === "GET" && url.pathname.startsWith("/api/ai-plan/")) {
+    return getPlanningRecord(res, decodeURIComponent(url.pathname.slice("/api/ai-plan/".length)));
+  }
 
   if (req.method === "GET" && url.pathname.startsWith("/data/outputs/")) {
     const name = path.basename(decodeURIComponent(url.pathname.slice("/data/outputs/".length)));
@@ -660,5 +767,5 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, HOST, () => {
   console.log(`Photo Style Studio is running at http://${HOST}:${PORT}`);
   console.log(`Data directory: ${DATA_DIR}`);
-  logAIJob({ id: "system", startedAt: Date.now() }, "server_started", "Photo Style Studio server is ready", { port: PORT });
+  logAIJob({ id: "system", startedAt: Date.now() }, "server_started", "Photo Style Studio server is ready", { port: PORT, ...NETWORK_STATUS });
 });

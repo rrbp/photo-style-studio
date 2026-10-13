@@ -18,9 +18,13 @@ const state = {
   renderTimer: null,
   outputDataUrl: "",
   apiReady: false,
+  textApiReady: false,
+  workflowReady: false,
   aiOutput: null,
   generating: false,
   activeJobId: null,
+  aiPlan: null,
+  aiReview: null,
   skillInventory: {},
   skillPreviews: {},
   dataDirectory: "",
@@ -62,9 +66,10 @@ const skills = {
   "scenes-gathered-zine-v1-3": { name: "实景拼贴", status: "个人非商用 · 待接 AI", license: true, description: "保留真实照片作为视觉锚点，以撕纸纤维向外延展插画。" },
   "scene-distillation-zine-v1-3": { name: "影像蒸馏", status: "个人非商用 · 待接 AI", license: true, description: "从照片提取语义核心，用纸张、插画、色彩和文字重新创作。" },
   "make-tape-collage": { name: "胶带拼贴", status: "已加入 · 待接 AI", description: "以撕纸、胶带和手帐层次重新组织照片。" },
-  "make-photo-stamp-archive": { name: "图章档案", status: "已加入 · 待接 AI", description: "忠实保留照片，并加入可定制的压印图章与档案感。" },
+  "make-photo-stamp-archive": { name: "图章档案", status: "已安装到网站", description: "原版左右 55/45 直拼：忠实照片与暖白纸，小型油墨图章靠角落，纸面约 70% 留白。" },
   "mono-color": { name: "单色印刷", status: "已加入 · 待接 AI", description: "单色或双色油墨、网点、纸张留白与编辑设计。" },
-  "postcard-prompt": { name: "旅行明信片", status: "提示词模板 · 待接 AI", prompt: true, description: "上半部保留照片，下半部以撕纸边和彩铅插画制作竖版明信片。" },
+  "postcard-prompt": { name: "旅行明信片", status: "提示词模板 · 待接 AI", prompt: true, description: "保留原照与更多场景关系，下方彩铅/丝网插画配主色调圆形邮戳，照片日期只写在戳内。" },
+  "pencil-memory-postcard": { name: "彩铅记忆", status: "已加入网站 · 用户提示词", prompt: true, description: "固定 3:4，上下各半：真实摄影与居中小主体手绘，粗纸纤维、平涂丙烯色块和大留白；按提示词避免彩铅笔触。" },
   "metal-badge-prompt": { name: "金属徽章", status: "提示词模板 · 待接 AI", prompt: true, description: "从照片提取主体，制作金色金属浮雕、微雕与珐琅填色效果。" }
 };
 
@@ -298,9 +303,41 @@ function applyPhotoMetadata(metadata) {
     : "未读到 EXIF，可手动填写";
 }
 
+function updateFormatButtons() {
+  const fixedPortrait = state.mode === "skill" && state.skill === "pencil-memory-postcard";
+  const selectedOutputFormat = fixedPortrait ? "portrait" : state.format;
+  $$('[data-format]').forEach((button) => {
+    button.hidden = button.dataset.format === "skill" && (state.mode !== "skill" || fixedPortrait);
+    button.disabled = state.generating || (fixedPortrait && button.dataset.format !== "portrait");
+    button.classList.toggle("active", button.dataset.format === selectedOutputFormat);
+    button.title = fixedPortrait ? "仅 AI 成图固定 3:4；原图预览不会裁剪" : "";
+  });
+  $("#formatLabel").textContent = state.mode === "skill" ? "成图比例" : "比例";
+  $("#formatHint").textContent = state.mode !== "skill"
+    ? "比例影响基础质感的效果与导出；点击“原图”可查看完整照片。"
+    : fixedPortrait
+      ? "彩铅记忆的 AI 成图固定 3:4；生成前和“原图”视图始终完整显示原照片。"
+      : "这里只设置 AI 成图比例；生成前和“原图”视图保持原照片比例，不裁剪。";
+}
+
+function textToolsRequested() {
+  return $("#planningEnabled").checked || $("#reviewEnabled").checked;
+}
+
+function creativeAPIReady() {
+  return state.apiReady && (!textToolsRequested() || state.textApiReady);
+}
+
 function updateActionAvailability() {
+  fileInput.disabled = state.generating;
+  $("#creativeBrief").disabled = state.generating;
+  $("#aiResolution").disabled = state.generating;
+  $("#reviewEnabled").disabled = state.generating;
+  $("#planningEnabled").disabled = state.generating;
+  $$('[data-format], [data-skill], [data-style]').forEach((button) => { button.disabled = state.generating; });
+  updateFormatButtons();
   const localFilter = state.mode === "filter";
-  const canGenerate = Boolean(state.image && (localFilter || state.apiReady) && !state.generating);
+  const canGenerate = Boolean(state.image && (localFilter || state.aiOutput || creativeAPIReady()) && !state.generating);
   $("#saveButton").disabled = !canGenerate;
   $("#downloadButton").disabled = !state.outputDataUrl || (!localFilter && !state.aiOutput);
   $("#saveButton span").textContent = state.generating
@@ -309,13 +346,15 @@ function updateActionAvailability() {
       ? "保存到本地"
       : state.aiOutput
         ? "保存到本地"
-        : state.apiReady ? "AI 生成预览" : "配置 API 后生成";
+        : creativeAPIReady() ? "AI 生成预览" : !state.workflowReady ? "重启服务后生成" : state.apiReady ? "配置文字 API 后生成" : "配置生图 API 后生成";
 }
 
 function skillStatus(skill, skillId) {
   const installed = state.skillInventory[skillId]?.runtimePromptInstalled;
-  if (state.apiReady) return { label: installed ? "网站 Skill 与生图 API 均已就绪" : "生图 API 已就绪，正在使用内置备用提示词", dot: "ready", description: `${skill.description} 将直接交给图片模型处理。` };
-  if (installed) return { label: "网站 Skill 已安装 · 尚未配置生图 API", dot: "prompt", description: skill.description };
+  if (!state.workflowReady) return { label: "请重启本地服务加载可选分析流程", dot: "prompt", description: "先保存现有预览，再运行 restart-local.cmd。" };
+  if (state.apiReady && textToolsRequested() && !state.textApiReady) return { label: "所选分析或检查功能需要文字模型 Key", dot: "prompt", description: "配置文字 Key，或取消两项勾选直接生图。" };
+  if (creativeAPIReady()) return { label: installed ? "网站 Skill 与所需接口已就绪" : "AI 接口已就绪，正在使用备用风格规则", dot: "ready", description: `${skill.description} ${$("#planningEnabled").checked ? "先用文字模型分析与策划，再生图。" : "直接使用原照片与 Skill 规则生图，不做文字预分析。"}${$("#reviewEnabled").checked ? " 成图后再调用文字模型检查。" : ""}` };
+  if (installed) return { label: "网站 Skill 已安装 · 请配置生图接口", dot: "prompt", description: skill.description };
   return { label: skill.status, dot: skill.license ? "license" : skill.prompt ? "prompt" : "", description: skill.description };
 }
 
@@ -324,9 +363,13 @@ function selectSkill(skillId) {
   if (state.skill !== skillId || state.mode !== "skill") {
     state.aiOutput = null;
     state.outputDataUrl = "";
+    resetAIPlan();
   }
+  if (state.mode !== "skill") state.format = "skill";
   state.mode = "skill";
+  $("#creativeControls").hidden = false;
   state.skill = skillId;
+  updateFormatButtons();
   $$('[data-style]').forEach((item) => { item.classList.remove("active"); item.setAttribute("aria-checked", "false"); });
   $$('[data-skill]').forEach((item) => {
     const selected = item.dataset.skill === skillId;
@@ -339,15 +382,19 @@ function selectSkill(skillId) {
   const status = skillStatus(skill, skillId);
   $("#skillNote").innerHTML = `<span class="status-dot ${status.dot}"></span><p><strong>${status.label}</strong><small>${status.description}</small></p>`;
   $("#styleDescription").innerHTML = `<strong>${skill.name}</strong><span>${skill.description}</span>`;
-  $("#renderStatus").textContent = state.apiReady ? `${skill.name}已就绪 · 等待生成` : `${skill.name}已选中 · 需要配置 API`;
+  $("#renderStatus").textContent = creativeAPIReady() ? `${skill.name}已就绪 · 等待生成` : `${skill.name}已选中 · 请检查接口配置或所选文字功能`;
   updateActionAvailability();
-  if (!state.apiReady) toast("请先点击顶部“AI 未配置”查看设置方法");
+  if (!creativeAPIReady()) toast("请查看页面底部的接口设置；直接生图只需生图 Key");
   if (state.image) scheduleRender();
 }
 
 function selectStyle(styleId) {
   if (!styles[styleId]) return;
   state.mode = "filter";
+  if (state.format === "skill") state.format = "original";
+  $("#creativeControls").hidden = true;
+  updateFormatButtons();
+  resetAIPlan();
   state.style = styleId;
   state.aiOutput = null;
   state.outputDataUrl = "";
@@ -380,23 +427,26 @@ async function refreshApiStatus(showToast = false) {
     state.skillInventory = Object.fromEntries((skillResult.skills || []).map((item) => [item.name, item]));
     state.skillPreviews = Object.fromEntries((previewResult.previews || []).map((item) => [item.name, item]));
     state.dataDirectory = result.dataDirectory || state.dataDirectory;
-    state.apiReady = result.apiConfigured === true;
+    state.workflowReady = result.workflow === "optional-photo-plan-generate-review";
+    state.textApiReady = result.textApiConfigured === true;
+    state.apiReady = result.imageApiConfigured === true && state.workflowReady;
     $("#apiStatusDot").className = state.apiReady ? "ready" : "missing";
-    $("#apiStatusText").textContent = state.apiReady ? "生图 API 已配置" : result.textApiConfigured ? "还缺生图 API" : "AI 未配置";
+    $("#apiStatusText").textContent = !state.workflowReady ? "请重启服务加载可选分析流程" : state.apiReady ? "生图 AI 已配置" : "请配置生图 API";
     $("#apiConfigDot").className = state.apiReady ? "ready" : "missing";
-    $("#apiConfigState").textContent = state.apiReady ? "生图接口已就绪" : "等待填写生图 Key";
+    $("#apiConfigState").textContent = !state.workflowReady ? "请双击 restart-local.cmd 加载新流程" : state.apiReady ? (state.textApiReady ? "生图接口已就绪，可选文字功能也已配置" : "可直接生图；开启分析或检查时再配置文字 Key") : "请配置生图 Key；文字 Key 可选";
     $("#imageKeyState").textContent = result.imageApiConfigured ? "已保存，留空不修改" : "尚未保存";
     $("#textKeyState").textContent = result.textApiConfigured ? "已保存，留空不修改" : "尚未保存";
     $("#imageApiKey").placeholder = result.imageApiConfigured ? "已保存；留空保持原值" : "粘贴新的生图 Key";
-    $("#textApiKey").placeholder = result.textApiConfigured ? "已保存；留空保持原值" : "可选：粘贴文字模型 Key";
+    $("#textApiKey").placeholder = result.textApiConfigured ? "已保存；留空保持原值" : "粘贴支持图片输入的文字模型 Key";
     $("#relayBaseUrl").value = result.baseUrl || "https://usa0.top/v1";
-    $("#imageModel").value = result.imageModel || "gpt-image-2.5-sunburst";
+    $("#imageModel").value = result.imageModel || "gpt-image-2-high";
     $("#textModel").value = result.model || "gpt-5.6-sol";
+    $("#textReasoning").value = ["low", "medium", "high"].includes(result.textReasoning || result.reasoning) ? (result.textReasoning || result.reasoning) : "medium";
     $("#dataDirectoryLabel").textContent = state.dataDirectory || "本机数据目录";
     $("#apiConfigPath").textContent = result.configFile || "本机数据目录\\config\\relay.env";
     if (state.mode === "skill") selectSkill(state.skill);
     else selectStyle(state.style);
-    if (showToast) toast(state.apiReady ? "已检测到可用的生图密钥" : "还缺生图 Key，请在页面底部保存配置");
+    if (showToast) toast(state.apiReady ? "配置已保存，可直接生图；文字分析与检查可选" : "请在页面底部配置生图 Key");
   } catch {
     state.apiReady = false;
     $("#apiStatusDot").className = "missing";
@@ -422,7 +472,11 @@ function contain(sourceWidth, sourceHeight, targetWidth, targetHeight, cover = f
 }
 
 function canvasSize() {
+  if (state.mode === "skill" || state.view === "original") {
+    return fitSizeWithin(state.image.naturalWidth, state.image.naturalHeight, 1800, 1800);
+  }
   if (state.format === "portrait") return { width: 1200, height: 1600 };
+  if (state.format === "landscape" || (state.format === "skill" && state.skill === "make-photo-stamp-archive")) return { width: 1600, height: 1200 };
   if (state.format === "square") return { width: 1400, height: 1400 };
   const max = 1800;
   const ratio = Math.min(1, max / Math.max(state.image.naturalWidth, state.image.naturalHeight));
@@ -437,7 +491,7 @@ function sourcePixelsForFormat() {
     const side = Math.min(sourceWidth, sourceHeight);
     return { width: side, height: side };
   }
-  const targetRatio = 3 / 4;
+  const targetRatio = state.format === "landscape" ? 4 / 3 : 3 / 4;
   if (sourceWidth / sourceHeight >= targetRatio) return { width: Math.round(sourceHeight * targetRatio), height: sourceHeight };
   return { width: sourceWidth, height: Math.round(sourceWidth / targetRatio) };
 }
@@ -943,6 +997,22 @@ function buildFilterExport() {
   return { dataUrl, ...size };
 }
 
+function fitPreviewCanvas() {
+  if (canvas.hidden || !canvas.width || !canvas.height) return;
+  const wrap = $("#canvasWrap");
+  const padding = getComputedStyle(wrap);
+  const horizontal = (parseFloat(padding.paddingLeft) || 0) + (parseFloat(padding.paddingRight) || 0);
+  const vertical = (parseFloat(padding.paddingTop) || 0) + (parseFloat(padding.paddingBottom) || 0);
+  const width = wrap.clientWidth - horizontal;
+  const height = wrap.clientHeight - vertical;
+  if (width <= 0 || height <= 0) return;
+  const scale = Math.min(1, width / canvas.width, height / canvas.height);
+  canvas.style.width = `${Math.floor(canvas.width * scale)}px`;
+  canvas.style.height = `${Math.floor(canvas.height * scale)}px`;
+  wrap.scrollTop = 0;
+  wrap.scrollLeft = 0;
+}
+
 function render() {
   if (!state.image) return;
   if (state.mode === "skill" && state.aiOutput && state.view !== "original") {
@@ -951,30 +1021,37 @@ function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(state.aiOutput, 0, 0);
     state.outputDataUrl = canvas.toDataURL("image/png");
-    $("#renderStatus").textContent = `${canvas.width} × ${canvas.height} · AI 成图 · 尚未保存`;
+    $("#renderStatus").textContent = `${canvas.width} × ${canvas.height} · AI 成图${state.aiReview?.passed === false ? " · 检查发现偏差" : ""} · 尚未保存`;
     updateQualityHint();
     updateActionAvailability();
+    fitPreviewCanvas();
     return;
   }
   const { width, height } = canvasSize();
   canvas.width = width; canvas.height = height;
   ctx.clearRect(0, 0, width, height);
-  if (state.mode === "skill") drawSource(ctx, width, height, state.format !== "original");
-  else if (state.view === "original") drawSource(ctx, width, height, state.format !== "original");
+  if (state.mode === "skill" || state.view === "original") drawSource(ctx, width, height, false);
   else {
     renderFull(width, height, state.style);
     applyCameraFrame(ctx, width, height);
   }
   state.outputDataUrl = state.mode === "filter" ? canvas.toDataURL("image/png") : "";
   $("#renderStatus").textContent = state.mode === "skill"
-    ? (state.apiReady ? `${skills[state.skill].name} · 原图预览，等待 AI 生成` : `${skills[state.skill].name} · 需要配置 API`)
-    : `${width} × ${height} · ${styles[state.style].name}${state.frameStyle !== "none" && state.view !== "original" ? " · 相机相框" : ""} · 本地预览`;
+    ? (creativeAPIReady() ? `${skills[state.skill].name} · 完整原图预览，等待 AI 生成` : `${skills[state.skill].name} · 完整原图预览，请检查所需接口配置`)
+    : state.view === "original"
+      ? `${width} × ${height} · 完整原图预览`
+      : `${width} × ${height} · ${styles[state.style].name}${state.frameStyle !== "none" ? " · 相机相框" : ""} · 本地预览`;
   updateQualityHint();
   updateActionAvailability();
+  fitPreviewCanvas();
 }
 
 function scheduleRender() {
   clearTimeout(state.renderTimer);
+  if (!state.image) {
+    $("#renderStatus").textContent = "等待导入照片";
+    return;
+  }
   $("#renderStatus").textContent = "正在处理…";
   state.renderTimer = setTimeout(render, 80);
 }
@@ -989,9 +1066,8 @@ function buildSegmentationImage() {
   return preview.toDataURL("image/jpeg", .9);
 }
 
-function buildAIImage() {
+function buildAIImage(maxSide = 2048) {
   const work = document.createElement("canvas");
-  const maxSide = 2048;
   const scale = Math.min(1, maxSide / Math.max(state.image.naturalWidth, state.image.naturalHeight));
   work.width = Math.max(1, Math.round(state.image.naturalWidth * scale));
   work.height = Math.max(1, Math.round(state.image.naturalHeight * scale));
@@ -1073,6 +1149,7 @@ function loadFile(file) {
       state.sourceDataUrl = reader.result;
       state.fileName = file.name;
       state.aiOutput = null;
+      resetAIPlan();
       state.outputDataUrl = "";
       $("#sourceThumb").src = reader.result;
       $("#sourceName").textContent = file.name;
@@ -1219,14 +1296,24 @@ watermarkTextInput.addEventListener("input", () => {
 });
 
 [dateInput, placeInput].forEach((input) => input.addEventListener("input", () => {
-  if (state.mode === "skill") { state.aiOutput = null; state.outputDataUrl = ""; }
+  if (state.mode === "skill") { state.aiOutput = null; state.outputDataUrl = ""; resetAIPlan(); }
   scheduleRender();
+}));
+$("#aiResolution").addEventListener("change", () => {
+  if (state.mode === "skill") { state.aiOutput = null; state.outputDataUrl = ""; resetAIPlan(); scheduleRender(); }
+});
+[$("#planningEnabled"), $("#reviewEnabled")].forEach((input) => input.addEventListener("change", () => {
+  if (state.mode !== "skill") return;
+  state.aiOutput = null;
+  state.outputDataUrl = "";
+  resetAIPlan();
+  selectSkill(state.skill);
 }));
 $("#formatGroup").addEventListener("click", (event) => {
   const button = event.target.closest("[data-format]");
-  if (!button) return;
+  if (!button || button.disabled || (state.mode === "skill" && state.skill === "pencil-memory-postcard" && button.dataset.format !== "portrait")) return;
   state.format = button.dataset.format;
-  if (state.mode === "skill") { state.aiOutput = null; state.outputDataUrl = ""; }
+  if (state.mode === "skill") { state.aiOutput = null; state.outputDataUrl = ""; resetAIPlan(); }
   $$("[data-format]").forEach((item) => item.classList.toggle("active", item === button));
   updateQualityHint();
   scheduleRender();
@@ -1253,7 +1340,8 @@ $("#viewSwitch").addEventListener("click", (event) => {
   scheduleRender();
 });
 
-$("#fitButton").addEventListener("click", () => canvas.scrollIntoView({ block: "center", behavior: "smooth" }));
+$("#fitButton").addEventListener("click", fitPreviewCanvas);
+window.addEventListener("resize", fitPreviewCanvas);
 
 function downloadOutput() {
   if (!state.outputDataUrl) return;
@@ -1276,11 +1364,62 @@ function wait(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+function resetAIPlan() {
+  state.aiPlan = null;
+  state.aiReview = null;
+  $("#aiPlanPanel").hidden = true;
+  $("#aiPlanSummary").textContent = "";
+  $("#aiPlanDecisions").textContent = "";
+  $("#aiFinalPrompt").value = "";
+  $("#aiReviewResult").textContent = "";
+  $("#aiPlanPath").textContent = "";
+}
+
+function showAIPlan(job) {
+  if (!job.plan) return;
+  state.aiPlan = job.plan;
+  state.aiReview = job.review;
+  $("#aiPlanPanel").hidden = false;
+  $("#aiPlanSummary").textContent = job.plan.summary;
+  $("#aiPlanDecisions").textContent = job.plan.mode === "direct"
+    ? `模式：直接生图（未调用文字预分析）\n画布：${job.plan.layout}\n主体与配色由图片模型依据原照片和 Skill 规则决定。`
+    : `主体：${job.plan.subject}\n形式：${job.plan.motif}\n配色：${job.plan.palette.join("；")}\n布局：${job.plan.layout}`;
+  $("#aiFinalPrompt").value = job.plan.prompt;
+  $("#aiPlanPath").textContent = job.planFile ? `方案记录：${job.planFile}` : "";
+  $("#aiReviewResult").className = job.review?.passed !== true ? "warning" : "";
+  $("#aiReviewResult").textContent = job.review
+    ? `${job.review.summary}${job.review.issues.length ? "\n" + job.review.issues.join("\n") : ""}`
+    : job.status === "failed" ? `本次生成未完成：${job.error || job.message || "请查看生成日志"}。创作方案已保留。`
+      : job.status === "reviewing" ? "正在检查生成效果…" : "";
+}
+
+async function restorePlanFromQuery() {
+  const id = new URLSearchParams(location.search).get("plan");
+  if (!id || !/^ai-\d+-[a-f0-9]+$/.test(id)) return;
+  try {
+    const response = await fetch(`/api/ai-plan/${encodeURIComponent(id)}`);
+    const record = await response.json();
+    if (!response.ok) throw new Error(record.error || "无法读取方案");
+    selectSkill(record.skill);
+    showAIPlan(record);
+    $("#aiPlanPanel").open = true;
+    $("#renderStatus").textContent = "已载入创作方案；可查看、复制提示词，导入原图后再生成";
+  } catch (error) { toast(error.message, 5000); }
+}
+
+$("#copyFinalPrompt").addEventListener("click", async () => {
+  const prompt = $("#aiFinalPrompt").value;
+  if (!prompt) return;
+  try { await navigator.clipboard.writeText(prompt); toast("最终提示词已复制"); }
+  catch { $("#aiFinalPrompt").select(); toast("请按 Ctrl+C 复制选中的提示词"); }
+});
+
 async function generateAIOutput() {
   state.generating = true;
   state.activeJobId = null;
   state.aiOutput = null;
   state.outputDataUrl = "";
+  resetAIPlan();
   $("#renderStatus").textContent = `正在加载 ${skills[state.skill].name} 提示词…`;
   updateActionAvailability();
   try {
@@ -1289,8 +1428,15 @@ async function generateAIOutput() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         image: buildAIImage(),
+        planningImage: textToolsRequested() ? buildAIImage(1024) : undefined,
+        planning: $("#planningEnabled").checked,
         skill: state.skill,
-        format: state.format,
+        format: state.skill === "pencil-memory-postcard" ? "portrait" : state.format,
+        sourceWidth: state.image.naturalWidth,
+        sourceHeight: state.image.naturalHeight,
+        brief: $("#creativeBrief").value,
+        review: $("#reviewEnabled").checked,
+        aiResolution: $("#aiResolution").value,
         date: dateInput.value,
         place: placeInput.value
       })
@@ -1298,8 +1444,8 @@ async function generateAIOutput() {
     const startedJob = await startResponse.json();
     if (!startResponse.ok) throw new Error(startedJob.error || "无法创建生成任务");
     state.activeJobId = startedJob.jobId;
-    toast("提示词加载成功，开始生成图片", 3600);
-    $("#renderStatus").textContent = "提示词加载成功 · 正在连接图片模型";
+    toast(startedJob.planningEnabled ? "Skill 规则加载成功，开始分析照片与策划" : "Skill 规则加载成功，跳过文字分析，直接生图", 3600);
+    $("#renderStatus").textContent = startedJob.message;
     const startedAt = Date.now();
 
     while (true) {
@@ -1309,19 +1455,27 @@ async function generateAIOutput() {
       if (!statusResponse.ok) throw new Error(job.error || "无法读取生成进度");
       const elapsed = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
       $("#renderStatus").textContent = `${job.message} · ${elapsed} 秒`;
+      showAIPlan(job);
 
       if (job.status === "failed") throw new Error(`${job.error || job.message}（任务 ${job.jobId}）`);
-      if (job.status === "completed") {
+      if (job.image && !state.aiOutput) {
         const image = new Image();
         await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = job.image; });
         state.aiOutput = image;
         state.view = "result";
         $$('[data-view]').forEach((item) => item.classList.toggle("active", item.dataset.view === "result"));
         render();
-        toast("图片生成成功，已在网页中展示；满意后再保存", 4800);
+        if (job.status === "reviewing") {
+          $("#renderStatus").textContent = "图片已生成并显示，文字模型正在检查效果…";
+          toast("图片已生成，可先查看；检查仍在进行", 3600);
+        }
+      }
+      if (job.status === "completed") {
+        render();
+        toast(job.review?.passed === false ? "图片已生成，检查发现偏差；请展开创作方案查看" : "图片生成成功，已在网页中展示；满意后再保存", 4800);
         return true;
       }
-      if (Date.now() - startedAt > 11 * 60 * 1000) throw new Error(`网页等待超时（任务 ${job.jobId}，服务端日志仍会保留）`);
+      if (Date.now() - startedAt > 18 * 60 * 1000) throw new Error(`网页等待超时（任务 ${job.jobId}，服务端日志仍会保留）`);
     }
   } finally {
     state.generating = false;
@@ -1343,6 +1497,7 @@ async function persistCurrentOutput(outputDataUrl = state.outputDataUrl) {
       date: dateInput.value,
       place: placeInput.value,
       source: state.sourceDataUrl,
+      aiJobId: state.mode === "skill" ? state.activeJobId : null,
       output: outputDataUrl
     })
   });
@@ -1354,7 +1509,7 @@ async function persistCurrentOutput(outputDataUrl = state.outputDataUrl) {
 
 async function saveOutput() {
   const localFilter = state.mode === "filter";
-  if (!state.image || (!localFilter && !state.apiReady)) return;
+  if (!state.image || (!localFilter && !state.aiOutput && !creativeAPIReady())) return;
   if (state.view === "original") {
     state.view = "result";
     $$("[data-view]").forEach((item) => item.classList.toggle("active", item.dataset.view === "result"));
@@ -1428,7 +1583,8 @@ $("#apiConfigForm").addEventListener("submit", async (event) => {
         imageApiKey: $("#imageApiKey").value,
         imageModel: $("#imageModel").value,
         textApiKey: $("#textApiKey").value,
-        textModel: $("#textModel").value
+        textModel: $("#textModel").value,
+        textReasoning: $("#textReasoning").value
       })
     });
     const result = await response.json();
@@ -1456,7 +1612,7 @@ function registerWebMCP() {
     {
       name: "choose_creation_skill",
       title: "选择创作 Skill",
-      description: "选择网页中已收录的 AI 创作 Skill。选择后，生成按钮会调用已配置的图片模型。",
+      description: "选择网页中已收录的创作 Skill。默认直接使用照片和 Skill 生图；文字预分析与生成后检查可独立勾选。",
       inputSchema: { type: "object", properties: { skill: { type: "string", enum: Object.keys(skills) } }, required: ["skill"], additionalProperties: false },
       annotations: { readOnlyHint: false, untrustedContentHint: false },
       execute(input) {
@@ -1494,7 +1650,7 @@ function registerWebMCP() {
 }
 
 loadHistory();
-refreshApiStatus();
+refreshApiStatus().then(restorePlanFromQuery);
 registerWebMCP();
 updateWatermarkControls();
 updateFrameControls();
