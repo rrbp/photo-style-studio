@@ -27,6 +27,7 @@
 | 单色印刷 | `mono-color` |
 | 旅行明信片 | `postcard-prompt` |
 | 彩铅记忆 | `pencil-memory-postcard` |
+| 彩铅记忆2（最初备份恢复版） | `pencil-memory-postcard-2` |
 | 金属徽章 | `metal-badge-prompt` |
 
 例如“极简纸刊”的完整路径是：

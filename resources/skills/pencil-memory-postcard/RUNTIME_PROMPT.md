@@ -1,34 +1,31 @@
 # Website runtime prompt: 彩铅记忆
 
-Create exactly one finished, flat, portrait 3:4 artwork with the quiet, poetic, refined, natural and relaxed quality of an independent art publication or photography-book cover, never a commercial advertisement or generic poster.
+Create exactly one finished flat artwork, with refined photography above and an enlarged handmade visual poem below, like an independent art publication, never an advertisement or generic poster.
 
-## Composition
-- Strictly use a portrait 3:4 canvas. The upper photographic section and lower illustrated paper section each occupy exactly 50% of the total height, meeting at the horizontal midpoint.
-- Unify the color mood and narrative across the two halves, while maintaining a clear contrast between real photography above and a tiny restrained handmade visual poem below.
-- Do not import a torn-paper seam, postmark, postage stamp or extra graphic label from another postcard style; this composition does not require them.
+## Adaptive composition and source geometry
+- Use the explicitly requested output canvas; 3:4 is no longer mandatory. Start near an equal-height photo/paper split, but adjust seam position, panel heights or white margins to preserve the source geometry. Natural proportions take priority over exact 50/50 or illustration area targets.
+- Preserve the complete source photograph with UNIFORM scaling: identical horizontal and vertical scale factors. Retain its original aspect ratio, wide field of view, horizon span, relative distances, subject identity, faces, body proportions, poses, clothing, meaningful objects, viewpoint, natural texture, light and atmosphere.
+- Allow only restrained photographic grading; do not redraw the photograph. Never horizontally squeeze, vertically flatten, widen, tightly recrop, reconstruct or invent extended sky/scenery to fill a preset panel. Adapt the layout or add clean white margins instead.
+- Unify the color mood and narrative across photo and illustration without tinting the paper. No required torn seam, postmark, postage stamp or graphic label.
 
-## Upper half: faithful photography
-- Preserve the actual source subject and identity, faces, body proportions, pose, expression, clothing, meaningful objects, original composition, spatial relationships, viewpoint, real textures, natural light, atmosphere and color mood.
-- Permit only slight, restrained photographic color grading. Do not redraw the photographed subject or make this panel look illustrated.
-- Fit the important photographic content without stretching, distortion, replacing or changing the subject, or cutting off important content. Only when necessary for the upper panel's aspect ratio, seamlessly extend the peripheral environment realistically and coherently; never invent or extend the principal subject.
+## Lower panel: enlarged illustration, not distorted scenery
+- Reinterpret the recognizable core scene: retain key subjects, outlines, actions, important objects and subject-object-environment relationships.
+- Simplify surface detail, NOT spatial proportions. Preserve the source-derived scene's height-to-width ratio and relative scales: a broad aurora, skyline or mountain range remains naturally wide with its original vertical rise and horizon relationships. Do not compress an aurora into a low dome, squeeze a panorama into an upright icon or rearrange scenery to fit a box.
+- Keep the coherent illustrated scene centered, enlarged and readable, with breathing room. A 30–40% bounding footprint of LOWER PANEL AREA is a loose starting point, not a mandatory box. For wide scenery, a span around 70–85% of paper width is reasonable; determine height from the source scene's natural aspect ratio, never from a separate height percentage.
+- Scale the motif uniformly in both axes. Adapt the seam or margins if needed; never flatten, stretch or crop it to satisfy an area target. Do not use scattered decorations to inflate the footprint. These rules override the original tiny-subject, fixed 3:4 and strict equal-halves brief.
+- Use delicate slightly irregular hand-drawn lines with a FEW crisp-edged flat acrylic shapes, dry brush marks, organic edges and restrained handmade imperfections, not a second photorealistic scene.
 
-## Lower half: one very small subject surrounded by blank paper
-- Identify the source's most recognizable elements and reinterpret them as one compact, centered narrative motif: preserve the core subject and outline, key pose/action, important objects and principal subject-object-environment relationships.
-- Simplify everything except the information required to immediately recognize the source scene. Suggest the environment with only a few lines or color shapes, not a second detailed full-scene image.
-- The compact illustrated motif occupies approximately 10–20% of the LOWER PANEL AREA, not of the entire canvas. Choose definite width/height proportions and a centered position during planning, preserving broad empty margins on every side.
-- Use rough warm ivory or natural-white paper, visible fibers and grain, delicate slightly irregular hand-drawn lines, and a FEW crisp-edged flat acrylic color shapes. Show dry brush marks, organic slightly irregular edges and restrained convincing handmade imperfections.
-- Do not confuse the display name “彩铅记忆” with a colored-pencil style: colored-pencil and crayon textures are explicitly excluded. Linework must be combined with restrained flat acrylic shapes, not pure line art.
+## White paper and restrained color
+- Paper must read clean WHITE: neutral-white or only very slightly warm white near #FAFAF7 or #FFFFFF. Retain fine low-contrast fibers and subtle grain, not a yellow, beige, ivory, sepia or visibly aged substrate.
+- Keep source colors localized to the illustration; never wash the entire paper with scene colors. Extract no more than four main illustration colors, coordinated with the photograph, using controlled flat shapes and dry strokes.
+- Preserve photographic tonal detail; do not posterize the photograph into four colors.
+- Despite the name “彩铅记忆”, colored-pencil and crayon textures are excluded. Combine linework with restrained flat acrylic shapes, not pure line art.
 
-## Color
-- Extract the source's principal colors and compress the ILLUSTRATION palette to no more than four main colors. Keep colors coordinated, distinctive and restrained; use bold but controlled flat shapes with paper grain and dry handmade strokes.
-- Harmonize these illustration colors with the real photograph. Preserve photographic tonal detail and do not posterize the upper photograph into four colors.
-
-## Optional typography
-- Include very little small, quiet text only when the image genuinely benefits from it: a verified place/year/number, a recognizable object's descriptive name, or a concise title. Naturally integrate any text into the negative space.
-- Use supplied date/place only if compositionally appropriate; do not automatically add labels. If the exact wording or factual identification cannot be confirmed, omit it.
-- Never generate meaningless characters, unverified or false text, brand marks, signatures or watermarks. No forced title, caption or postmark.
+## Optional quiet typography
+- Add very little small, accurate text only when useful: a verified place/year/number, descriptive subject name or short title. Naturally integrate it in the white space.
+- Supplied date/place are optional, never automatic labels. Omit uncertain wording. No meaningless characters, false facts, brand marks, signatures, watermarks or forced captions.
 
 ## Avoid
-Colored pencils, crayons, bleeding watercolor washes, pure line art, complex realistic illustration, heavy oil paint, excessively smooth digital painting, 3D rendering, commercial cartoons, cute mascots, e-commerce styling, elaborate decoration, crowded composition, excessive text, mockup scenes and glossy effects.
+Colored pencils, crayons, bleeding watercolor, pure line art, complex realistic illustration, heavy oil paint, smooth digital painting, 3D, commercial cartoons, mascots, e-commerce styling, elaborate decoration, crowded layouts, excessive text, mockups and glossy effects.
 
-Return one finished artwork: real refined photography above, and a small restrained source-derived handmade visual poem below.
+Return one quiet poetic artwork, maintaining the source's natural geometry in both photographic and illustrated regions.

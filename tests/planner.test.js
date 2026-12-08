@@ -18,6 +18,11 @@ function harness(options = {}) {
   const directory = path.join(root, "test-memory-data");
   const files = new Map([[path.join(directory, "config", "relay.env"), `RELAY_BASE_URL=https://test.invalid/v1\nTEXT_API_KEY=${options.missingTextKey ? "" : "test-text"}\nIMAGE_API_KEY=${options.missingImageKey ? "" : "test-image"}\nTEXT_MODEL=gpt-5.6-sol\nIMAGE_MODEL=gpt-image-2-high\n`]]);
   const inMemory = (filename) => path.resolve(filename).startsWith(directory + path.sep) || path.resolve(filename) === directory;
+  if (options.provider === "moyuu") {
+    const relayPath = path.join(directory, "config", "relay.env");
+    files.set(relayPath, files.get(relayPath) + "IMAGE_PROVIDER=moyuu\n");
+    files.set(path.join(directory, "config", "image-moyuu.env"), "IMAGE_BASE_URL=https://image.test.invalid/v1\nIMAGE_API_KEY=test-image-new\nIMAGE_MODEL=gpt-image-2\nIMAGE_QUALITY=medium\n");
+  }
   const virtualFS = {
     mkdirSync() {},
     existsSync(filename) { return inMemory(filename) ? files.has(path.resolve(filename)) : fs.existsSync(filename); },
@@ -39,6 +44,8 @@ function harness(options = {}) {
     require(name) {
       if (name === "fs") return virtualFS;
       if (name === "./planner") return require("../planner");
+      if (name === "./ai-config") return require("../ai-config");
+      if (name === "./image-dimensions") return require("../image-dimensions");
       if (name === "./network") return { initializeNetwork: () => ({}), networkErrorDetails: () => ({}), networkErrorMessage: (e) => e.message, fetchGeneratedImage: async () => "data:image/png;base64,AQID" };
       return require(name);
     },
@@ -47,7 +54,9 @@ function harness(options = {}) {
     fetch: async (url, request) => {
       if (url.endsWith("/images/edits")) {
         calls.push("image");
-        assert.equal(request.body.get("quality"), "high");
+        assert.equal(url, options.provider === "moyuu" ? "https://image.test.invalid/v1/images/edits" : "https://test.invalid/v1/images/edits");
+        assert.equal(request.body.get("quality"), options.provider === "moyuu" ? "medium" : "high");
+        assert.equal(request.body.get("n"), "1");
         assert.equal(request.body.get("size"), resolveCanvas(options.format || "skill", options.skill || "make-photo-stamp-archive", undefined, undefined, "high").size);
         if (options.planning === false || options.omitFlags) {
           const rule = [...files.entries()].find(([filename]) => filename.endsWith(`${options.skill || "make-photo-stamp-archive"}${path.sep}RUNTIME_PROMPT.md`));
@@ -55,10 +64,11 @@ function harness(options = {}) {
           assert.ok(request.body.get("prompt").includes("2026-10-12"));
           assert.ok(request.body.get("prompt").includes("SHANGHAI"));
         } else assert.ok(request.body.get("prompt").includes(plan.prompt.trim()));
-        return { status: options.imageStatus || 200, json: async () => ({ data: [{ b64_json: "AQID" }] }) };
+        return { status: options.imageStatus || 200, json: async () => ({ data: [{ b64_json: options.returnedImage || "AQID" }] }) };
       }
       const payload = JSON.parse(request.body);
       assert.ok(url.endsWith("/responses"));
+      assert.equal(url, "https://test.invalid/v1/responses");
       const isPlanning = payload.input[1].content.filter((part) => part.type === "input_image").length === 1;
       calls.push(isPlanning ? "plan" : "review");
       assert.equal(payload.model, "gpt-5.6-sol");
@@ -75,9 +85,12 @@ function harness(options = {}) {
     }
   };
   vm.createContext(context);
-  vm.runInContext(source + "\nmodule.exports={handleAIGenerate,getAIGenerationJob,listSkills,listSkillPreviews,loadSkillPrompt};", context);
+  vm.runInContext(source + "\nmodule.exports={handleAIGenerate,getAIGenerationJob,listSkills,listSkillPreviews,loadSkillPrompt,readAIConfig,saveAIConfig,publicAIConfig};", context);
   return {
     calls, files,
+    config() { return context.module.exports.readAIConfig(); },
+    saveConfig(body) { return context.module.exports.saveAIConfig(body); },
+    publicConfig() { return context.module.exports.publicAIConfig(context.module.exports.readAIConfig()); },
     pendingReview() { return pendingReview; },
     inventory() {
       let result;
@@ -92,7 +105,7 @@ function harness(options = {}) {
     loadedSkill(skillId) { return context.module.exports.loadSkillPrompt(skillId); },
     async generate() {
       let created, httpStatus;
-      const body = { image: "data:image/png;base64,AQID", skill: options.skill || "make-photo-stamp-archive", format: options.format || "skill", aiResolution: "high", planning: options.planning ?? true, review: options.review ?? true, date: "2026-10-12", place: "SHANGHAI" };
+      const body = { image: "data:image/png;base64,AQID", skill: options.skill || "make-photo-stamp-archive", format: options.format || "skill", aiResolution: "high", planning: options.planning ?? true, review: options.review ?? true, preserveSourceText: options.preserveSourceText, date: "2026-10-12", place: "SHANGHAI" };
       if (options.omitFlags) { delete body.planning; delete body.review; }
       const req = Readable.from([Buffer.from(JSON.stringify(body))]);
       await context.module.exports.handleAIGenerate(req, { writeHead(code) { httpStatus = code; }, end(body) { created = JSON.parse(body); } });
@@ -112,9 +125,9 @@ test("canvas preserves explicit ratios and stamp default", () => {
   assert.equal(resolveCanvas("original", "make-photo-stamp-archive", 4000, 6000, "high").size, "1024x1536");
   assert.equal(resolveCanvas("skill", "scene-distillation-zine-v1-3", 6000, 4000).aspectRatio, "5:3");
 });
-test("pencil memory is registered, has preview slots, and always generates a portrait 3:4 canvas", async () => {
+test("pencil memory is registered, has preview slots, and honors output selection", async () => {
   const skillId = "pencil-memory-postcard";
-  for (const format of ["skill", "portrait", "landscape", "square", "original"]) {
+  for (const format of ["skill", "portrait"]) {
     const canvas = resolveCanvas(format, skillId, 6000, 4000);
     assert.equal(canvas.aspectRatio, "3:4");
     assert.equal(canvas.size, "768x1024");
@@ -128,7 +141,7 @@ test("pencil memory is registered, has preview slots, and always generates a por
   const job = await run.generate();
   const record = [...run.files.entries()].find(([filename]) => filename.includes(`${path.sep}plans${path.sep}`));
   assert.equal(JSON.parse(record[1]).skill, skillId);
-  assert.equal(job.canvas.aspectRatio, "3:4");
+  assert.equal(job.canvas.aspectRatio, "4:3");
   assert.equal(job.status, "completed");
   assert.deepEqual(run.calls, ["plan", "image"]);
 });
@@ -138,6 +151,29 @@ test("plans must have specific design decisions and a complete prompt", () => {
   assert.throws(() => validatePlan(JSON.stringify({ ...plan, palette: [] })), /配色/);
   assert.equal(validateReview('{"passed":true,"summary":"warning","issues":["wrong contour"]}').passed, false);
 });
+
+for (const planning of [false, true]) {
+  test("pencil memory 2 registers separately and uses original backup with planning=" + planning, async () => {
+    const skill = "pencil-memory-postcard-2";
+    const run = harness({ skill, planning, review: false, missingTextKey: !planning });
+    const inventory = run.inventory().skills;
+    assert.ok(inventory.find(item => item.name === skill)?.runtimePromptInstalled);
+    assert.ok(inventory.find(item => item.name === "pencil-memory-postcard")?.runtimePromptInstalled);
+    assert.ok(run.previews().previews.some(item => item.name === skill));
+    const job = await run.generate();
+    assert.equal(job.status, "completed");
+    assert.deepEqual(run.calls, planning ? ["plan", "image"] : ["image"]);
+    assert.ok(!job.plan.prompt.includes("MANDATORY TEXT-FREE OUTPUT OVERRIDE:"));
+    if (!planning) {
+      assert.ok(job.plan.prompt.includes("10–20%"));
+      assert.ok(job.plan.prompt.includes("## Optional typography"));
+      assert.ok(job.plan.prompt.includes("SHANGHAI"));
+    }
+    const record = [...run.files.entries()].find(([filename]) => filename.includes(path.sep + "plans" + path.sep));
+    assert.equal(JSON.parse(record[1]).skill, skill);
+    assert.equal(JSON.parse(record[1]).plan.prompt, job.plan.prompt);
+  });
+}
 test("photo planning precedes generation and review; exact prompt is retained", async () => {
   const run = harness(); const job = await run.generate();
   assert.deepEqual(run.calls, ["plan", "image", "review"]);
@@ -224,10 +260,85 @@ test("flags must be boolean to avoid silently enabling or skipping billable text
   assert.deepEqual(run.calls, []);
 });
 
+for (const preserveSourceText of [true, false]) {
+  test("legacy source text flag does not override restored prompt: " + preserveSourceText, async () => {
+    const run = harness({ skill: "pencil-memory-postcard-2", planning: false, review: false, preserveSourceText });
+    const job = await run.generate();
+    assert.equal(job.status, "completed");
+    assert.ok(!job.plan.prompt.includes("SELECTED SOURCE-TEXT POLICY:"));
+    assert.ok(job.plan.prompt.includes("## Optional typography"));
+    assert.ok(job.plan.prompt.includes("10–20%"));
+    assert.equal(job.preserveSourceText, undefined);
+    assert.deepEqual(run.calls, ["image"]);
+  });
+}
+
+test("source lettering option rejects non-booleans before paid calls", async () => {
+  const run = harness({ skill: "pencil-memory-postcard-2", planning: false, review: false, preserveSourceText: "false" });
+  const job = await run.generate();
+  assert.equal(job.httpStatus, 400);
+  assert.ok(job.error.includes("preserveSourceText"));
+  assert.deepEqual(run.calls, []);
+});
+
 test("direct image errors are reported without retrying the billable image request", async () => {
   const run = harness({ planning: false, review: false, imageStatus: 524 });
   const job = await run.generate();
   assert.equal(job.status, "failed");
   assert.deepEqual(run.calls, ["image"]);
   assert.match(job.error, /524/);
+});
+
+test("provider switching preserves original image credentials and independent text settings", () => {
+  const run = harness();
+  const original = run.config();
+  const switched = run.saveConfig({ imageProvider: "moyuu", imageApiKey: "new-test-image", imageModel: "gpt-image-2" });
+  assert.equal(switched.imageApiKey, "new-test-image");
+  assert.equal(switched.imageBaseUrl, "https://moyuu.cc/v1");
+  assert.equal(switched.baseUrl, original.baseUrl);
+  assert.equal(switched.textApiKey, original.textApiKey);
+  assert.equal(switched.textModel, original.textModel);
+  const restored = run.saveConfig({ imageProvider: "original" });
+  assert.equal(restored.imageApiKey, original.imageApiKey);
+  assert.equal(restored.imageModel, original.imageModel);
+  assert.equal(restored.imageBaseUrl, original.baseUrl);
+  assert.equal(run.saveConfig({ imageProvider: "moyuu", imageApiKey: "" }).imageApiKey, "new-test-image");
+  const visible = JSON.stringify(run.publicConfig());
+  assert.ok(!visible.includes("new-test-image"));
+  assert.ok(!visible.includes("test-text"));
+  assert.ok(!visible.includes("test-image"));
+  assert.throws(() => run.saveConfig({ imageBaseUrl: "https://another.invalid/v1" }), /重新填写/);
+  assert.throws(() => run.saveConfig({ imageQuality: "max" }), /不支持/);
+});
+
+test("planning and review stay at old text API while image uses the selected provider", async () => {
+  const run = harness({ provider: "moyuu" });
+  const job = await run.generate();
+  assert.equal(job.status, "completed");
+  assert.equal(job.imageProvider, "moyuu");
+  assert.equal(job.imageQuality, "medium");
+  assert.deepEqual(run.calls, ["plan", "image", "review"]);
+});
+
+test("new provider failures never retry or fall back to old paid API", async () => {
+  const run = harness({ provider: "moyuu", planning: false, review: false, imageStatus: 502 });
+  const job = await run.generate();
+  assert.equal(job.status, "failed");
+  assert.deepEqual(run.calls, ["image"]);
+  assert.equal(run.config().imageProvider, "moyuu");
+});
+
+test("returned resolution mismatch is recorded without scaling or another paid request", async () => {
+  const bytes = Buffer.alloc(24);
+  Buffer.from([137,80,78,71,13,10,26,10]).copy(bytes);
+  bytes.writeUInt32BE(512, 16); bytes.writeUInt32BE(512, 20);
+  const encoded = bytes.toString("base64");
+  const run = harness({ provider: "moyuu", planning: false, review: false, returnedImage: encoded });
+  const job = await run.generate();
+  assert.equal(job.status, "completed");
+  assert.equal(job.actualSize.width, 512);
+  assert.equal(job.actualSize.height, 512);
+  assert.ok(job.resolutionWarning.includes("实际返回 512×512"));
+  assert.equal(job.image, "data:image/png;base64," + encoded);
+  assert.deepEqual(run.calls, ["image"]);
 });

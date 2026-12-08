@@ -2,7 +2,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 function resolveCanvas(format, skill, sourceWidth, sourceHeight, resolution = "standard") {
-  if (skill === "pencil-memory-postcard") format = "portrait";
   let width = 1152, height = 1536;
   if (format === "square") width = height = 1024;
   else if (format === "landscape") { width = 1536; height = 1152; }
@@ -11,14 +10,27 @@ function resolveCanvas(format, skill, sourceWidth, sourceHeight, resolution = "s
     width = ratio >= 1 ? 1536 : Math.round(1536 * ratio / 16) * 16;
     height = ratio >= 1 ? Math.round(1536 / ratio / 16) * 16 : 1536;
   } else if (format === "skill") {
-    if (skill === "make-photo-stamp-archive") { width = 1536; height = 1152; }
+    if (skill === "pencil-memory-postcard") {
+      // Stack source-shaped panels; supported canvas bounds and pixel alignment
+      // may require small white margins, never distortion of the photograph.
+      const sourceRatio = Number(sourceWidth) / Number(sourceHeight);
+      const ratio = Math.max(1 / 3, Math.min(3, Number.isFinite(sourceRatio) && sourceRatio > 0 ? sourceRatio / 2 : 3 / 4));
+      width = ratio >= 1 ? 1536 : Math.round(1536 * ratio / 16) * 16;
+      height = ratio >= 1 ? Math.round(1536 / ratio / 16) * 16 : 1536;
+    }
+    else if (skill === "make-photo-stamp-archive") { width = 1536; height = 1152; }
     else if (skill === "metal-badge-prompt") width = height = 1024;
     else if (skill === "scenes-gathered-zine-v1-3" || skill === "scene-distillation-zine-v1-3") {
       width = 960; height = 1600;
       if (skill === "scene-distillation-zine-v1-3" && sourceWidth > sourceHeight) { width = 1600; height = 960; }
     }
   }
-  if (resolution !== "high") {
+  if (resolution === "2k" || resolution === "4k") {
+    const longEdge = resolution === "2k" ? 2048 : 3840;
+    const scale = Math.min(longEdge / Math.max(width, height), Math.sqrt(8294400 / (width * height)));
+    width = Math.floor(width * scale / 16) * 16;
+    height = Math.floor(height * scale / 16) * 16;
+  } else if (resolution !== "high") {
     const maxEdge = (width === 960 && height === 1600) || (width === 1600 && height === 960) ? 1280 : 1024;
     const scale = Math.min(1, maxEdge / Math.max(width, height));
     width = Math.round(width * scale / 16) * 16;
@@ -29,10 +41,14 @@ function resolveCanvas(format, skill, sourceWidth, sourceHeight, resolution = "s
       height = Math.ceil(height * enlarge / 16) * 16;
     }
   }
+  // Pixel rounding must not push a boundary-ratio image beyond 3:1.
+  if (width > height * 3) height = Math.ceil(width / 3 / 16) * 16;
+  if (height > width * 3) width = Math.ceil(height / 3 / 16) * 16;
   const gcd = (a, b) => b ? gcd(b, a % b) : a;
   const divisor = gcd(width, height);
   return { width, height, size: `${width}x${height}`, aspectRatio: `${width / divisor}:${height / divisor}` };
 }
+
 
 function loadPlanningRules(loadedSkill, resourceDirectory) {
   const files = [];

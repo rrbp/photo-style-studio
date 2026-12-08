@@ -7,6 +7,9 @@ const { initializeNetwork, networkErrorDetails, networkErrorMessage, fetchGenera
 const NETWORK_STATUS = initializeNetwork();
 const { resolveCanvas, loadPlanningRules, buildPlanningPayload, buildDirectImagePrompt, validatePlan, buildReviewPayload, validateReview } = require("./planner");
 
+const { resolveImageProfiles, publicImageProfiles, PROVIDERS } = require("./ai-config");
+const { imageDimensions } = require("./image-dimensions");
+
 const PORT = Number(process.env.PORT || 4173);
 const AI_WORKFLOW = "optional-photo-plan-generate-review";
 const HOST = "127.0.0.1";
@@ -25,6 +28,7 @@ const SKILL_DIR = path.join(DATA_DIR, "skills");
 const SKILL_PREVIEW_DIR = path.join(DATA_DIR, "skill-previews");
 const AI_LOG_FILE = path.join(LOG_DIR, "ai-generation.log");
 const RELAY_ENV_FILE = path.join(CONFIG_DIR, "relay.env");
+const IMAGE_PROVIDER_FILES = { original: path.join(CONFIG_DIR, "image-original.env"), moyuu: path.join(CONFIG_DIR, "image-moyuu.env") };
 const LEGACY_OPENAI_ENV_FILE = path.join(CONFIG_DIR, "openai.env");
 const PYTHON_PATH = process.env.PHOTO_STYLE_PYTHON || path.join(__dirname, ".venv", "Scripts", "python.exe");
 const SEGMENT_SCRIPT = path.join(__dirname, "segment.py");
@@ -118,7 +122,8 @@ const FALLBACK_SKILL_PROMPTS = {
   "make-photo-stamp-archive": "Create a flat archival direct splice: faithful photograph on the left at 55%, clean warm-white paper on the right at 45%, one straight seam. Leave 70% of the paper blank. Place one compact subject-specific hand-pressed ink seal with a short typewriter caption in a balancing corner, occupying about 30% of the paper. Preserve original hue relationships with a dominant spot color and muted supporting inks. Show dry ink, worn halftone and slight registration error, never raised embossing or a pasted miniature photo. Use a complete four-sided ink border for square seals. No torn main seam, gradients, book mockup, heavy aging, stickers or invented content.",
   "mono-color": "Create a high-end one- or two-ink editorial print with strong typography-free hierarchy, halftone dots, light misregistration, paper grain, bold negative space and a restrained screen-print palette.",
   "postcard-prompt": "Create a vertical 3:4 artistic travel postcard. Keep the original photograph and meaningful scenery intact in the upper 55%, separated by a natural irregular torn-paper edge. Reinterpret the recognizable scene below as an airy borderless colored-pencil and silkscreen illustration, retaining the main subject, significant surroundings, important objects, relative scale and foreground/background relationships. Simplify texture, not meaningful scenery; do not reduce the scene to a tiny isolated cutout or erase context to maximize blank space. Use 2–4 muted source colors on warm old paper. Add exactly one small worn circular postmark near the right side of the photo-paper boundary, avoiding important content and using ink coordinated with the photograph's dominant color mood, not fixed navy. Put only the supplied photo date inside the postmark, preserving its year/month/day; do not repeat it at the bottom or invent a date when missing. A supplied place may appear once as a quiet bottom label. Do not force a subject-name label, add absent scenery, invented postal wording, postage stamps, extra seals, coordinates, frames, mockups, curled corners, watermarks or repeated text.",
-  "pencil-memory-postcard": "Create one strict portrait 3:4 independent art-publication diptych, with upper photography and lower handmade illustration occupying exactly 50% each. Preserve the source subject, face, proportions, pose, clothes, objects, composition, perspective and natural texture/light; allow only restrained grading and, if necessary, seamless realistic peripheral environment extension, never subject replacement, stretching or loss of important content. Center one tiny recognizable source-derived narrative motif occupying about 10–20% of the lower panel area on rough warm-white paper with extensive negative space. Use delicate irregular hand-drawn lines and a few crisp flat acrylic color shapes, visible fibers, dry strokes and restrained handmade imperfections; simplify environment without losing key actions, objects or relationships. Derive at most four main illustration colors from the source, harmonized with the photograph. Add only small, accurate, optional text when appropriate; omit uncertain wording. Despite the display name, avoid colored-pencil and crayon textures, watercolor washes, pure line art, complex realistic illustration, heavy oil paint, slick digital art, 3D, cartoons, mascots, ads, dense decoration, excessive text, fake copy, logos, signatures and watermarks. Do not import torn edges or postmarks from other styles. Return one finished quiet poetic artwork, not a mockup.",
+  "pencil-memory-postcard": "# Website runtime prompt: 彩铅记忆\n\nCreate exactly one finished flat artwork, with refined photography above and an enlarged handmade visual poem below, like an independent art publication, never an advertisement or generic poster.\n\n## Adaptive composition and source geometry\n- Use the explicitly requested output canvas; 3:4 is no longer mandatory. Start near an equal-height photo/paper split, but adjust seam position, panel heights or white margins to preserve the source geometry. Natural proportions take priority over exact 50/50 or illustration area targets.\n- Preserve the complete source photograph with UNIFORM scaling: identical horizontal and vertical scale factors. Retain its original aspect ratio, wide field of view, horizon span, relative distances, subject identity, faces, body proportions, poses, clothing, meaningful objects, viewpoint, natural texture, light and atmosphere.\n- Allow only restrained photographic grading; do not redraw the photograph. Never horizontally squeeze, vertically flatten, widen, tightly recrop, reconstruct or invent extended sky/scenery to fill a preset panel. Adapt the layout or add clean white margins instead.\n- Unify the color mood and narrative across photo and illustration without tinting the paper. No required torn seam, postmark, postage stamp or graphic label.\n\n## Lower panel: enlarged illustration, not distorted scenery\n- Reinterpret the recognizable core scene: retain key subjects, outlines, actions, important objects and subject-object-environment relationships.\n- Simplify surface detail, NOT spatial proportions. Preserve the source-derived scene's height-to-width ratio and relative scales: a broad aurora, skyline or mountain range remains naturally wide with its original vertical rise and horizon relationships. Do not compress an aurora into a low dome, squeeze a panorama into an upright icon or rearrange scenery to fit a box.\n- Keep the coherent illustrated scene centered, enlarged and readable, with breathing room. A 30–40% bounding footprint of LOWER PANEL AREA is a loose starting point, not a mandatory box. For wide scenery, a span around 70–85% of paper width is reasonable; determine height from the source scene's natural aspect ratio, never from a separate height percentage.\n- Scale the motif uniformly in both axes. Adapt the seam or margins if needed; never flatten, stretch or crop it to satisfy an area target. Do not use scattered decorations to inflate the footprint. These rules override the original tiny-subject, fixed 3:4 and strict equal-halves brief.\n- Use delicate slightly irregular hand-drawn lines with a FEW crisp-edged flat acrylic shapes, dry brush marks, organic edges and restrained handmade imperfections, not a second photorealistic scene.\n\n## White paper and restrained color\n- Paper must read clean WHITE: neutral-white or only very slightly warm white near #FAFAF7 or #FFFFFF. Retain fine low-contrast fibers and subtle grain, not a yellow, beige, ivory, sepia or visibly aged substrate.\n- Keep source colors localized to the illustration; never wash the entire paper with scene colors. Extract no more than four main illustration colors, coordinated with the photograph, using controlled flat shapes and dry strokes.\n- Preserve photographic tonal detail; do not posterize the photograph into four colors.\n- Despite the name “彩铅记忆”, colored-pencil and crayon textures are excluded. Combine linework with restrained flat acrylic shapes, not pure line art.\n\n## Optional quiet typography\n- Add very little small, accurate text only when useful: a verified place/year/number, descriptive subject name or short title. Naturally integrate it in the white space.\n- Supplied date/place are optional, never automatic labels. Omit uncertain wording. No meaningless characters, false facts, brand marks, signatures, watermarks or forced captions.\n\n## Avoid\nColored pencils, crayons, bleeding watercolor, pure line art, complex realistic illustration, heavy oil paint, smooth digital painting, 3D, commercial cartoons, mascots, e-commerce styling, elaborate decoration, crowded layouts, excessive text, mockups and glossy effects.\n\nReturn one quiet poetic artwork, maintaining the source's natural geometry in both photographic and illustrated regions.\n",
+  "pencil-memory-postcard-2": "# Website runtime prompt: 彩铅记忆\n\nCreate exactly one finished, flat, portrait 3:4 artwork with the quiet, poetic, refined, natural and relaxed quality of an independent art publication or photography-book cover, never a commercial advertisement or generic poster.\n\n## Composition\n- Strictly use a portrait 3:4 canvas. The upper photographic section and lower illustrated paper section each occupy exactly 50% of the total height, meeting at the horizontal midpoint.\n- Unify the color mood and narrative across the two halves, while maintaining a clear contrast between real photography above and a tiny restrained handmade visual poem below.\n- Do not import a torn-paper seam, postmark, postage stamp or extra graphic label from another postcard style; this composition does not require them.\n\n## Upper half: faithful photography\n- Preserve the actual source subject and identity, faces, body proportions, pose, expression, clothing, meaningful objects, original composition, spatial relationships, viewpoint, real textures, natural light, atmosphere and color mood.\n- Permit only slight, restrained photographic color grading. Do not redraw the photographed subject or make this panel look illustrated.\n- Fit the important photographic content without stretching, distortion, replacing or changing the subject, or cutting off important content. Only when necessary for the upper panel's aspect ratio, seamlessly extend the peripheral environment realistically and coherently; never invent or extend the principal subject.\n\n## Lower half: one very small subject surrounded by blank paper\n- Identify the source's most recognizable elements and reinterpret them as one compact, centered narrative motif: preserve the core subject and outline, key pose/action, important objects and principal subject-object-environment relationships.\n- Simplify everything except the information required to immediately recognize the source scene. Suggest the environment with only a few lines or color shapes, not a second detailed full-scene image.\n- The compact illustrated motif occupies approximately 10–20% of the LOWER PANEL AREA, not of the entire canvas. Choose definite width/height proportions and a centered position during planning, preserving broad empty margins on every side.\n- Use rough warm ivory or natural-white paper, visible fibers and grain, delicate slightly irregular hand-drawn lines, and a FEW crisp-edged flat acrylic color shapes. Show dry brush marks, organic slightly irregular edges and restrained convincing handmade imperfections.\n- Do not confuse the display name “彩铅记忆” with a colored-pencil style: colored-pencil and crayon textures are explicitly excluded. Linework must be combined with restrained flat acrylic shapes, not pure line art.\n\n## Color\n- Extract the source's principal colors and compress the ILLUSTRATION palette to no more than four main colors. Keep colors coordinated, distinctive and restrained; use bold but controlled flat shapes with paper grain and dry handmade strokes.\n- Harmonize these illustration colors with the real photograph. Preserve photographic tonal detail and do not posterize the upper photograph into four colors.\n\n## Optional typography\n- Include very little small, quiet text only when the image genuinely benefits from it: a verified place/year/number, a recognizable object's descriptive name, or a concise title. Naturally integrate any text into the negative space.\n- Use supplied date/place only if compositionally appropriate; do not automatically add labels. If the exact wording or factual identification cannot be confirmed, omit it.\n- Never generate meaningless characters, unverified or false text, brand marks, signatures or watermarks. No forced title, caption or postmark.\n\n## Avoid\nColored pencils, crayons, bleeding watercolor washes, pure line art, complex realistic illustration, heavy oil paint, excessively smooth digital painting, 3D rendering, commercial cartoons, cute mascots, e-commerce styling, elaborate decoration, crowded composition, excessive text, mockup scenes and glossy effects.\n\nReturn one finished artwork: real refined photography above, and a small restrained source-derived handmade visual poem below.\n",
   "metal-badge-prompt": "Extract the most recognizable subject and transform it into an exquisite three-dimensional metal badge: polished gold outline, engraved micro-details, enamel color fills sampled from the photo, upper-left highlight, lower-right soft shadow, clean premium product presentation, no stickers and no added words."
 };
 
@@ -222,16 +227,45 @@ function readAIConfig() {
   const legacy = readEnvFile(LEGACY_OPENAI_ENV_FILE);
   const legacyKey = String(process.env.OPENAI_API_KEY || legacy.OPENAI_API_KEY || "").trim();
   const fallbackKey = fs.existsSync(RELAY_ENV_FILE) ? "" : legacyKey;
-  const baseUrl = String(process.env.RELAY_BASE_URL || relay.RELAY_BASE_URL || "https://usa0.top/v1")
-    .trim().replace(/\/+$/, "");
+  const baseUrl = String(process.env.TEXT_BASE_URL || relay.TEXT_BASE_URL || process.env.RELAY_BASE_URL || relay.RELAY_BASE_URL || "https://usa0.top/v1").trim().replace(/\/+$/, "");
+  const providerState = resolveImageProfiles(relay, readEnvFile(IMAGE_PROVIDER_FILES.original), readEnvFile(IMAGE_PROVIDER_FILES.moyuu), process.env);
+  const active = providerState.profiles[providerState.activeId];
   return {
     baseUrl,
     textApiKey: String(process.env.TEXT_API_KEY || relay.TEXT_API_KEY || fallbackKey).trim(),
-    imageApiKey: String(process.env.IMAGE_API_KEY || relay.IMAGE_API_KEY || fallbackKey).trim(),
     textModel: String(process.env.TEXT_MODEL || relay.TEXT_MODEL || "gpt-5.6-sol").trim(),
-    textReasoning: ["low", "medium", "high"].includes(process.env.TEXT_REASONING || relay.TEXT_REASONING) ? (process.env.TEXT_REASONING || relay.TEXT_REASONING) : "medium",
-    imageModel: String(process.env.IMAGE_MODEL || relay.IMAGE_MODEL || "gpt-image-2-high").trim()
+    textReasoning: ["low","medium","high"].includes(process.env.TEXT_REASONING || relay.TEXT_REASONING) ? (process.env.TEXT_REASONING || relay.TEXT_REASONING) : "medium",
+    imageApiKey: String(active.apiKey || (active.id === "original" ? fallbackKey : "")).trim(),
+    imageBaseUrl: active.baseUrl.trim().replace(/\/+$/, ""),
+    imageModel: active.model.trim(), imageQuality: active.quality,
+    imageProvider: active.id, imageProfiles: providerState.profiles
   };
+}
+
+function publicAIConfig(config) {
+  return { ok: true, apiConfigured: Boolean(config.imageApiKey), textApiConfigured: Boolean(config.textApiKey), imageApiConfigured: Boolean(config.imageApiKey),
+    baseUrl: config.baseUrl, model: config.textModel, reasoning: config.textReasoning, textReasoning: config.textReasoning, workflow: AI_WORKFLOW,
+    imageProvider: config.imageProvider, imageBaseUrl: config.imageBaseUrl, imageModel: config.imageModel, imageQuality: config.imageQuality,
+    imageProfiles: publicImageProfiles(config.imageProfiles), configFile: RELAY_ENV_FILE, imageConfigFile: IMAGE_PROVIDER_FILES[config.imageProvider], dataDirectory: DATA_DIR };
+}
+
+async function checkImageAPI(res) {
+  const config = readAIConfig();
+  try {
+    const response = await fetch(config.imageBaseUrl + "/models", { headers: { Authorization: "Bearer " + config.imageApiKey }, signal: AbortSignal.timeout(20000) });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) return json(res, 200, { ok: false, status: response.status, message: apiErrorMessage(response.status, {}, "图片") });
+    if (!Array.isArray(body?.data)) return json(res, 200, { ok: false, message: "接口未返回标准模型列表，请确认接口地址（不是密钥管理网页地址）" });
+    const available = body.data.some(model => model.id === config.imageModel);
+    return json(res, 200, { ok: available, model: config.imageModel, provider: config.imageProvider,
+      message: available ? "密钥认证通过，列表包含所选图片模型；尚未生成图片、不能证明完整生图链路可用" : "密钥认证通过，但可用列表没有所选图片模型，请确认生图分组与模型权限" });
+  } catch (error) { return json(res, 200, { ok: false, message: "图片接口连通检查失败，请检查网络、系统代理和接口地址" }); }
+}
+
+function selectedImageQuality(config) {
+  const quality = config.imageQuality === "model" ? imageQualityForModel(config.imageModel) : config.imageQuality;
+  if (["max", "xhigh"].includes(quality) && !/^gpt-image-2\.5-(sunburst|flare)/.test(config.imageModel)) throw new Error("此图片模型不支持 xhigh / max，请选择 high、medium、low 或 auto");
+  return quality;
 }
 
 function imageQualityForModel(model) {
@@ -247,28 +281,44 @@ function cleanConfigValue(value, name, maxLength = 512) {
   return result;
 }
 
+function configBaseUrl(value, name) {
+  const url = cleanConfigValue(value, name, 400).replace(/\/+$/, "");
+  let parsed; try { parsed = new URL(url); } catch { throw new Error(name + "格式不正确"); }
+  if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error(name + "必须是无用户名、密码、查询参数的 http/https 基地址");
+  return url;
+}
+
+function writeEnvConfig(file, values) {
+  const contents = Object.entries(values).map(([key, value]) => key + "=" + cleanConfigValue(value, key, 1000)).join("\n") + "\n";
+  fs.writeFileSync(file, contents, "utf8");
+}
+
 function saveAIConfig(body) {
   const current = readEnvFile(RELAY_ENV_FILE);
-  const baseUrl = cleanConfigValue(body.baseUrl || current.RELAY_BASE_URL || "https://usa0.top/v1", "接口地址", 400).replace(/\/+$/, "");
-  let parsedUrl;
-  try { parsedUrl = new URL(baseUrl); } catch { throw new Error("接口地址格式不正确"); }
-  if (!/^https?:$/.test(parsedUrl.protocol)) throw new Error("接口地址必须使用 http 或 https");
-  const textApiKey = cleanConfigValue(body.textApiKey || current.TEXT_API_KEY || "", "文字模型 Key", 1000);
-  const imageApiKey = cleanConfigValue(body.imageApiKey || current.IMAGE_API_KEY || "", "图片模型 Key", 1000);
-  const textModel = cleanConfigValue(body.textModel || current.TEXT_MODEL || "gpt-5.6-sol", "文字模型", 120);
-  const textReasoning = cleanConfigValue(body.textReasoning || current.TEXT_REASONING || "medium", "策划思考档位", 12);
-  if (!["low", "medium", "high"].includes(textReasoning)) throw new Error("策划思考档位必须是 low、medium 或 high");
-  const imageModel = cleanConfigValue(body.imageModel || current.IMAGE_MODEL || "gpt-image-2-high", "图片模型", 120);
-  const contents = [
-    `RELAY_BASE_URL=${baseUrl}`,
-    `TEXT_API_KEY=${textApiKey}`,
-    `IMAGE_API_KEY=${imageApiKey}`,
-    `TEXT_MODEL=${textModel}`,
-    `TEXT_REASONING=${textReasoning}`,
-    `IMAGE_MODEL=${imageModel}`,
-    ""
-  ].join("\n");
-  fs.writeFileSync(RELAY_ENV_FILE, contents, "utf8");
+  const config = readAIConfig();
+  const provider = body.imageProvider || config.imageProvider;
+  if (!Object.hasOwn(PROVIDERS, provider)) throw new Error("请选择有效的图片 API 配置");
+  const active = config.imageProfiles[provider];
+  const baseUrl = configBaseUrl(body.baseUrl || config.baseUrl, "文字接口地址");
+  const imageBaseUrl = configBaseUrl(body.imageBaseUrl || active.baseUrl, "图片接口地址");
+  if (imageBaseUrl !== active.baseUrl && !body.imageApiKey) throw new Error("修改图片接口地址时需重新填写对应站点的 Key，避免把旧 Key 发到新站");
+  const imageApiKey = cleanConfigValue(body.imageApiKey || active.apiKey || "", "图片 Key", 1000);
+  const imageModel = cleanConfigValue(body.imageModel || active.model, "图片模型", 120);
+  const imageQuality = cleanConfigValue(body.imageQuality || active.quality, "图片质量", 12);
+  if (!["model","auto","low","medium","high","xhigh","max"].includes(imageQuality)) throw new Error("图片质量选项不正确");
+  selectedImageQuality({ imageQuality, imageModel });
+  const textApiKey = cleanConfigValue(body.textApiKey || current.TEXT_API_KEY || "", "文字 Key", 1000);
+  const textModel = cleanConfigValue(body.textModel || config.textModel, "文字模型", 120);
+  const textReasoning = cleanConfigValue(body.textReasoning || config.textReasoning, "思考档位", 12);
+  if (!["low","medium","high"].includes(textReasoning)) throw new Error("策划思考档位必须是 low、medium 或 high");
+  // Snapshot the original image settings before selecting or editing another provider.
+  if (!fs.existsSync(IMAGE_PROVIDER_FILES.original)) {
+    const old = config.imageProfiles.original;
+    writeEnvConfig(IMAGE_PROVIDER_FILES.original, { IMAGE_BASE_URL: old.baseUrl, IMAGE_API_KEY: old.apiKey, IMAGE_MODEL: old.model, IMAGE_QUALITY: old.quality });
+  }
+  writeEnvConfig(IMAGE_PROVIDER_FILES[provider], { IMAGE_BASE_URL: imageBaseUrl, IMAGE_API_KEY: imageApiKey, IMAGE_MODEL: imageModel, IMAGE_QUALITY: imageQuality });
+  writeEnvConfig(RELAY_ENV_FILE, { ...current, RELAY_BASE_URL: current.RELAY_BASE_URL || config.baseUrl, TEXT_BASE_URL: baseUrl,
+    TEXT_API_KEY: textApiKey, TEXT_MODEL: textModel, TEXT_REASONING: textReasoning, IMAGE_PROVIDER: provider });
   return readAIConfig();
 }
 
@@ -440,7 +490,7 @@ async function callRelay(apiKey, url, payload, timeoutMs = 180000) {
     return { status: response.status, body };
 }
 
-async function callRelayImageEdit(apiKey, url, model, prompt, imageDataUrl, size) {
+async function callRelayImageEdit(apiKey, url, model, prompt, imageDataUrl, size, quality = imageQualityForModel(model)) {
   const source = decodeDataUrl(imageDataUrl);
   const contentType = source.extension === "jpg" ? "image/jpeg" : `image/${source.extension}`;
   const form = new FormData();
@@ -448,7 +498,8 @@ async function callRelayImageEdit(apiKey, url, model, prompt, imageDataUrl, size
   form.append("prompt", prompt);
   form.append("image", new Blob([source.buffer], { type: contentType }), `reference.${source.extension}`);
   form.append("size", size);
-  form.append("quality", imageQualityForModel(model));
+  form.append("quality", quality);
+  form.append("n", "1");
   form.append("output_format", "png");
   const response = await fetch(url, {
     method: "POST",
@@ -513,7 +564,7 @@ function savePlanningRecord(job) {
       textModel: job.textModel, reasoning: job.textReasoning, canvas: job.canvas,
       planningEnabled: job.planningEnabled, reviewEnabled: job.reviewEnabled, reviewModel: job.reviewModel || null,
       promptSource: job.promptSource, promptFile: job.promptFile, ruleFiles: job.ruleFiles,
-      plan: job.plan, review: job.review || null, imageModel: job.imageModel || null, imageQuality: job.imageQuality || null
+      plan: job.plan, review: job.review || null, imageModel: job.imageModel || null, imageQuality: job.imageQuality || null, imageProvider: job.imageProvider, actualSize: job.actualSize || null, resolutionWarning: job.resolutionWarning || null
     }, null, 2), "utf8");
     job.planFile = path.join(PLAN_DIR, `${job.id}.json`);
   } catch (error) {
@@ -546,7 +597,7 @@ async function runAIGenerationJob(job, config, loadedSkill, image, canvas, metad
       updateAIJob(job, "prompt_ready", "Skill 提示词已加载，跳过文字分析，准备直接生图", { logDetails: { phase: "direct_prompt", planningEnabled: false, promptCharacters: job.plan.prompt.length, canvas: canvas.size } });
     }
     savePlanningRecord(job);
-    const quality = imageQualityForModel(config.imageModel);
+    const quality = selectedImageQuality(config);
     const size = canvas.size;
     const prompt = job.plan.prompt;
     job.imageModel = config.imageModel;
@@ -554,11 +605,12 @@ async function runAIGenerationJob(job, config, loadedSkill, image, canvas, metad
     updateAIJob(job, "generating", `正在请求 ${config.imageModel} 生成图片（质量：${quality}）`, { logDetails: { model: config.imageModel, quality, outputFormat: "png", size } });
     const imageCall = await callRelayImageEdit(
       config.imageApiKey,
-      `${config.baseUrl}/images/edits`,
+      `${config.imageBaseUrl}/images/edits`,
       config.imageModel,
       prompt,
       image,
-      size
+      size,
+      quality
     );
     if (imageCall.status < 200 || imageCall.status >= 300) {
       const error = apiErrorMessage(imageCall.status, imageCall.body, "生图模型");
@@ -581,6 +633,10 @@ async function runAIGenerationJob(job, config, loadedSkill, image, canvas, metad
     }
     const generatedImage = await localizeImage(reference, job);
     job.image = generatedImage;
+    job.actualSize = imageDimensions(decodeDataUrl(generatedImage).buffer);
+    job.resolutionWarning = job.actualSize && (job.actualSize.width !== canvas.width || job.actualSize.height !== canvas.height)
+      ? `请求 ${canvas.size}，实际返回 ${job.actualSize.width}×${job.actualSize.height}；已保留原始返回图片，未插值放大` : null;
+    if (job.resolutionWarning) logAIJob(job, "resolution_warning", job.resolutionWarning, { requestedSize: canvas.size, actualSize: job.actualSize });
     job.imageModel = config.imageModel;
     job.imageQuality = quality;
     if (job.reviewEnabled) {
@@ -596,7 +652,7 @@ async function runAIGenerationJob(job, config, loadedSkill, image, canvas, metad
         logAIJob(job, "review_warning", job.review.summary, { ...networkErrorDetails(error) });
       }
     }
-    const message = job.review?.passed === false ? "图片已生成，检查发现偏差；请查看创作方案后确认效果" : "图片生成成功，已发送到网页预览";
+    const message = job.resolutionWarning || (job.review?.passed === false ? "图片已生成，检查发现偏差；请查看创作方案后确认效果" : "图片生成成功，已发送到网页预览");
     updateAIJob(job, "completed", message, {
       image: generatedImage,
       completedAt: new Date().toISOString(),
@@ -621,7 +677,7 @@ async function handleAIGenerate(req, res) {
     const config = readAIConfig();
     if (!config.imageApiKey) return json(res, 503, { ok: false, error: "请先配置生图 Key" });
     const body = await readJson(req);
-    for (const option of ["planning", "review"]) {
+    for (const option of ["planning", "review", "preserveSourceText"]) {
       if (body[option] !== undefined && typeof body[option] !== "boolean") return json(res, 400, { ok: false, error: `${option} 必须是 true 或 false` });
     }
     const planningEnabled = body.planning === true;
@@ -631,6 +687,8 @@ async function handleAIGenerate(req, res) {
     if (!loadedSkill) return json(res, 400, { ok: false, error: "这个 Skill 尚未配置 AI 提示词" });
     const source = decodeDataUrl(body.image);
     if (body.planningImage) decodeDataUrl(body.planningImage);
+    selectedImageQuality(config);
+    if (body.aiResolution && !["standard","high","2k","4k"].includes(body.aiResolution)) return json(res, 400, { ok: false, error: "AI 输出尺寸选项无效" });
     const canvas = resolveCanvas(body.format || "skill", body.skill, body.sourceWidth, body.sourceHeight, body.aiResolution);
     const metadata = { date: body.date, place: body.place, brief: body.brief };
     const id = `ai-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
@@ -639,6 +697,7 @@ async function handleAIGenerate(req, res) {
       status: "skill_loaded",
       message: planningEnabled ? "Skill 规则加载成功，准备分析照片" : "Skill 规则加载成功，准备直接生图",
       canvas,
+      imageProvider: config.imageProvider,
       planningEnabled,
       reviewEnabled,
       skill: body.skill,
@@ -669,6 +728,9 @@ function getAIGenerationJob(res, id) {
     error: job.error || null,
     imageModel: job.imageModel || null,
     imageQuality: job.imageQuality || null,
+    imageProvider: job.imageProvider,
+    actualSize: job.actualSize || null,
+    resolutionWarning: job.resolutionWarning || null,
     textModel: job.textModel || null,
     textReasoning: job.textReasoning || null,
     planningEnabled: job.planningEnabled,
@@ -722,14 +784,15 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/api/health") {
     return json(res, 200, { ok: true, local: true, dataDirectory: DATA_DIR });
   }
+  if (req.method === "GET" && url.pathname === "/api/config/check-image") return checkImageAPI(res);
   if (req.method === "GET" && url.pathname === "/api/config") {
     const config = readAIConfig();
-    return json(res, 200, { ok: true, apiConfigured: Boolean(config.imageApiKey), textApiConfigured: Boolean(config.textApiKey), imageApiConfigured: Boolean(config.imageApiKey), baseUrl: config.baseUrl, model: config.textModel, reasoning: config.textReasoning, textReasoning: config.textReasoning, workflow: AI_WORKFLOW, imageModel: config.imageModel, configFile: RELAY_ENV_FILE, dataDirectory: DATA_DIR });
+    return json(res, 200, publicAIConfig(config));
   }
   if (req.method === "POST" && url.pathname === "/api/config") {
     try {
       const config = saveAIConfig(await readJson(req));
-      return json(res, 200, { ok: true, apiConfigured: Boolean(config.imageApiKey), textApiConfigured: Boolean(config.textApiKey), imageApiConfigured: Boolean(config.imageApiKey), baseUrl: config.baseUrl, model: config.textModel, reasoning: config.textReasoning, textReasoning: config.textReasoning, workflow: AI_WORKFLOW, imageModel: config.imageModel, configFile: RELAY_ENV_FILE, dataDirectory: DATA_DIR });
+      return json(res, 200, publicAIConfig(config));
     } catch (error) {
       return json(res, 400, { ok: false, error: error.message || "API 配置保存失败" });
     }

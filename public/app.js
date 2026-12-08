@@ -28,6 +28,7 @@ const state = {
   skillInventory: {},
   skillPreviews: {},
   dataDirectory: "",
+  imageProfiles: [],
   quality: "ultra",
   frameStyle: "none",
   cameraBrand: "auto",
@@ -69,7 +70,8 @@ const skills = {
   "make-photo-stamp-archive": { name: "图章档案", status: "已安装到网站", description: "原版左右 55/45 直拼：忠实照片与暖白纸，小型油墨图章靠角落，纸面约 70% 留白。" },
   "mono-color": { name: "单色印刷", status: "已加入 · 待接 AI", description: "单色或双色油墨、网点、纸张留白与编辑设计。" },
   "postcard-prompt": { name: "旅行明信片", status: "提示词模板 · 待接 AI", prompt: true, description: "保留原照与更多场景关系，下方彩铅/丝网插画配主色调圆形邮戳，照片日期只写在戳内。" },
-  "pencil-memory-postcard": { name: "彩铅记忆", status: "已加入网站 · 用户提示词", prompt: true, description: "固定 3:4，上下各半：真实摄影与居中小主体手绘，粗纸纤维、平涂丙烯色块和大留白；按提示词避免彩铅笔触。" },
+  "pencil-memory-postcard": { name: "彩铅记忆", status: "已加入网站 · 用户提示词", prompt: true, description: "白纸自适应版式：原片与下方插画保留自然宽高比，插画放大但不压扁；保留细微纸纹、手绘线条和平涂色块。" },
+  "pencil-memory-postcard-2": { name: "彩铅记忆2", status: "已恢复 · 最初备份", prompt: true, description: "恢复最初提示词：3:4、上下各半，下方居中小主体约占下半区 10%–20%，暖白粗纸与手绘平涂色块；文字按原稿可选。" },
   "metal-badge-prompt": { name: "金属徽章", status: "提示词模板 · 待接 AI", prompt: true, description: "从照片提取主体，制作金色金属浮雕、微雕与珐琅填色效果。" }
 };
 
@@ -304,20 +306,21 @@ function applyPhotoMetadata(metadata) {
 }
 
 function updateFormatButtons() {
-  const fixedPortrait = state.mode === "skill" && state.skill === "pencil-memory-postcard";
-  const selectedOutputFormat = fixedPortrait ? "portrait" : state.format;
+  const adaptiveMemory = state.mode === "skill" && state.skill === "pencil-memory-postcard";
   $$('[data-format]').forEach((button) => {
-    button.hidden = button.dataset.format === "skill" && (state.mode !== "skill" || fixedPortrait);
-    button.disabled = state.generating || (fixedPortrait && button.dataset.format !== "portrait");
-    button.classList.toggle("active", button.dataset.format === selectedOutputFormat);
-    button.title = fixedPortrait ? "仅 AI 成图固定 3:4；原图预览不会裁剪" : "";
+    button.hidden = button.dataset.format === "skill" && state.mode !== "skill";
+    button.disabled = state.generating;
+    button.classList.toggle("active", button.dataset.format === state.format);
+    button.title = adaptiveMemory && button.dataset.format === "skill" ? "按原片宽高比安排上下版式，照片和插画不挤压" : "";
   });
   $("#formatLabel").textContent = state.mode === "skill" ? "成图比例" : "比例";
   $("#formatHint").textContent = state.mode !== "skill"
     ? "比例影响基础质感的效果与导出；点击“原图”可查看完整照片。"
-    : fixedPortrait
-      ? "彩铅记忆的 AI 成图固定 3:4；生成前和“原图”视图始终完整显示原照片。"
-      : "这里只设置 AI 成图比例；生成前和“原图”视图保持原照片比例，不裁剪。";
+    : adaptiveMemory
+      ? "彩铅记忆系列不锁定 3:4；Skill 默认按原片比例安排上下版式，也可手动选比例，以调整分界和留白保留画面比例。"
+      : state.mode === "skill" && state.skill === "pencil-memory-postcard-2"
+        ? "彩铅记忆2 已恢复最初备份，Skill 默认 3:4；手动比例可覆盖默认，生成前原图仍完整显示。"
+        : "这里只设置 AI 成图比例；生成前和“原图”视图保持原照片比例，不裁剪。";
 }
 
 function textToolsRequested() {
@@ -434,16 +437,20 @@ async function refreshApiStatus(showToast = false) {
     $("#apiStatusText").textContent = !state.workflowReady ? "请重启服务加载可选分析流程" : state.apiReady ? "生图 AI 已配置" : "请配置生图 API";
     $("#apiConfigDot").className = state.apiReady ? "ready" : "missing";
     $("#apiConfigState").textContent = !state.workflowReady ? "请双击 restart-local.cmd 加载新流程" : state.apiReady ? (state.textApiReady ? "生图接口已就绪，可选文字功能也已配置" : "可直接生图；开启分析或检查时再配置文字 Key") : "请配置生图 Key；文字 Key 可选";
-    $("#imageKeyState").textContent = result.imageApiConfigured ? "已保存，留空不修改" : "尚未保存";
+    $("#imageKeyState").textContent = result.imageApiConfigured ? "已保存（未验证权限），留空不修改" : "尚未保存";
     $("#textKeyState").textContent = result.textApiConfigured ? "已保存，留空不修改" : "尚未保存";
     $("#imageApiKey").placeholder = result.imageApiConfigured ? "已保存；留空保持原值" : "粘贴新的生图 Key";
     $("#textApiKey").placeholder = result.textApiConfigured ? "已保存；留空保持原值" : "粘贴支持图片输入的文字模型 Key";
+    state.imageProfiles = result.imageProfiles || [];
+    $("#imageProvider").value = result.imageProvider || "original";
+    $("#imageBaseUrl").value = result.imageBaseUrl || result.baseUrl || "https://usa0.top/v1";
+    $("#imageQuality").value = result.imageQuality || "model";
     $("#relayBaseUrl").value = result.baseUrl || "https://usa0.top/v1";
     $("#imageModel").value = result.imageModel || "gpt-image-2-high";
     $("#textModel").value = result.model || "gpt-5.6-sol";
     $("#textReasoning").value = ["low", "medium", "high"].includes(result.textReasoning || result.reasoning) ? (result.textReasoning || result.reasoning) : "medium";
     $("#dataDirectoryLabel").textContent = state.dataDirectory || "本机数据目录";
-    $("#apiConfigPath").textContent = result.configFile || "本机数据目录\\config\\relay.env";
+    $("#apiConfigPath").textContent = result.imageConfigFile || result.configFile || "本机数据目录\\config\\relay.env";
     if (state.mode === "skill") selectSkill(state.skill);
     else selectStyle(state.style);
     if (showToast) toast(state.apiReady ? "配置已保存，可直接生图；文字分析与检查可选" : "请在页面底部配置生图 Key");
@@ -1311,7 +1318,7 @@ $("#aiResolution").addEventListener("change", () => {
 }));
 $("#formatGroup").addEventListener("click", (event) => {
   const button = event.target.closest("[data-format]");
-  if (!button || button.disabled || (state.mode === "skill" && state.skill === "pencil-memory-postcard" && button.dataset.format !== "portrait")) return;
+  if (!button || button.disabled) return;
   state.format = button.dataset.format;
   if (state.mode === "skill") { state.aiOutput = null; state.outputDataUrl = ""; resetAIPlan(); }
   $$("[data-format]").forEach((item) => item.classList.toggle("active", item === button));
@@ -1431,7 +1438,7 @@ async function generateAIOutput() {
         planningImage: textToolsRequested() ? buildAIImage(1024) : undefined,
         planning: $("#planningEnabled").checked,
         skill: state.skill,
-        format: state.skill === "pencil-memory-postcard" ? "portrait" : state.format,
+        format: state.format,
         sourceWidth: state.image.naturalWidth,
         sourceHeight: state.image.naturalHeight,
         brief: $("#creativeBrief").value,
@@ -1472,7 +1479,10 @@ async function generateAIOutput() {
       }
       if (job.status === "completed") {
         render();
-        toast(job.review?.passed === false ? "图片已生成，检查发现偏差；请展开创作方案查看" : "图片生成成功，已在网页中展示；满意后再保存", 4800);
+        const requested = job.canvas?.size || "未知";
+        const actual = state.aiOutput ? `${state.aiOutput.naturalWidth}×${state.aiOutput.naturalHeight}` : "未知";
+        $("#renderStatus").textContent = `${job.resolutionWarning || "生成完成"} · 请求 ${requested} · 实际 ${actual}`;
+        toast(job.resolutionWarning || (job.review?.passed === false ? "图片已生成，检查发现偏差；请展开创作方案查看" : `图片已展示 · 实际 ${actual} · 满意后再保存`), 6000);
         return true;
       }
       if (Date.now() - startedAt > 18 * 60 * 1000) throw new Error(`网页等待超时（任务 ${job.jobId}，服务端日志仍会保留）`);
@@ -1566,6 +1576,33 @@ $("#apiStatusButton").addEventListener("click", () => {
   setTimeout(() => $("#relayBaseUrl").focus({ preventScroll: true }), 420);
 });
 
+$("#imageProvider").addEventListener("change", () => {
+  const profile = state.imageProfiles.find(item => item.id === $("#imageProvider").value);
+  if (!profile) return;
+  $("#imageBaseUrl").value = profile.baseUrl;
+  $("#imageModel").value = profile.model;
+  $("#imageQuality").value = profile.quality;
+  $("#imageApiKey").value = "";
+  $("#imageKeyState").textContent = profile.configured ? "此配置已保存 Key，留空保留" : "此配置尚未保存 Key";
+  $("#imageApiKey").placeholder = profile.configured ? "留空保留此站 Key；粘贴新 Key 可替换" : "粘贴此站生图 Key";
+  $("#apiConfigMessage").textContent = "所选配置尚未启用，请点保存；文字接口不会跟随切换。";
+});
+
+$("#imageApiCheck").addEventListener("click", async () => {
+  const button = $("#imageApiCheck");
+  const message = $("#apiConfigMessage");
+  button.disabled = true;
+  message.textContent = "正在检查已保存配置的密钥和模型权限（不生成图片）…";
+  try {
+    const response = await fetch("/api/config/check-image");
+    const result = await response.json();
+    message.className = result.ok ? "success" : "error";
+    message.textContent = result.message;
+    toast(result.message, 6000);
+  } catch { message.className = "error"; message.textContent = "检查失败，请确认本地服务正常"; }
+  finally { button.disabled = false; }
+});
+
 $("#apiConfigForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = $("#apiConfigSave");
@@ -1580,6 +1617,9 @@ $("#apiConfigForm").addEventListener("submit", async (event) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         baseUrl: $("#relayBaseUrl").value,
+        imageProvider: $("#imageProvider").value,
+        imageBaseUrl: $("#imageBaseUrl").value,
+        imageQuality: $("#imageQuality").value,
         imageApiKey: $("#imageApiKey").value,
         imageModel: $("#imageModel").value,
         textApiKey: $("#textApiKey").value,
